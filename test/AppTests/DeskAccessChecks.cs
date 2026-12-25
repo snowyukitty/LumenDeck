@@ -102,12 +102,14 @@ internal static partial class Program
     /// <summary>Windows asked not to animate, pretended here. Everything still changes, and nothing travels.</summary>
     private static void CheckDeskStill(string directory, Func<MoodyTransport, string, Fixture> desk, Func<MoodyTransport> cable, string main, string tall)
     {
+        // A frame moves the room at most 34 ms on, so a PC that draws in software needs far longer than the moths' few seconds.
+        const int drawnSlowly = 120000;
         foreach (bool still in new[] { false, true })
         {
             RoomView.PretendStill = still; var wire = cable(); using var fixture = desk(wire, "en"); var window = OpenDesk(fixture); var host = (IMaterialHost)fixture.Form;
-            PumpUntil(() => !window.Room.Running, "the room settles"); Checkpoint(fixture);
+            PumpUntil(() => !window.Room.Running, "the room settles", drawnSlowly); Checkpoint(fixture);
             var before = window.Room.Palette.Wall; int frames = window.Room.Frames; ClickMaterial(window, "EveningButton");
-            PumpUntil(() => fixture.Worker.Idle && wire.Written.Count >= 3, "Evening"); window.RefreshState(); PumpUntil(() => !window.Room.Running, "the room settles again");
+            PumpUntil(() => fixture.Worker.Idle && wire.Written.Count >= 3, "Evening"); window.RefreshState(); PumpUntil(() => !window.Room.Running, "the room settles again", drawnSlowly);
             int drawn = window.Room.Frames - frames; Console.WriteLine($"FRAMES: still={still}, {drawn} for a change of mode");
             var after = window.Room.Palette.Wall; window.Room.Settle();
             Assert(after != before && window.Room.Palette.Wall == after, $"reduced motion {still}: the room takes the colour of the new light, and is there when it stops");
