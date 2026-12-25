@@ -1,5 +1,11 @@
 LumenDeck for Windows 10 / 11 (x64)
 
+Coming from LumenDeck 1.x
+Choose Exit from the LumenDeck icon near the clock first, then open the new
+LumenDeck.exe. Your settings are kept in your Windows account and stay as they
+are. If LumenDeck starts with Windows, opening the new copy once updates that.
+Like the plain window with the sliders? Settings > Classic controls.
+
 Get started
 1. Extract the entire ZIP into a folder you want to keep.
 2. Open LumenDeck.exe. No .NET installation or administrator access is needed.
@@ -15,8 +21,17 @@ Day / Evening / Night targets are 160 / 100 / 60 estimated nits with
 points, not measured or medically established comfort settings. Settings >
 Comfort guide offers offline advice on lighting, breaks and colour work.
 
+Remember this light stores a display's accepted levels without moving the screen.
+More for this screen > Compare with the remembered light reads the values back.
+There, Restore remembered requests them later; Restore previous is
+available during the same window session. Ordinary slider changes do not replace
+this explicit reference. Compatible LG displays can include a hardware picture
+mode when LG OnScreen Control is installed and running. Mode changes can also
+change brightness, contrast and processing. Other OSD controls are not saved
+individually. Finish Night saver/blackout before capturing a reference.
+
 To personalize a mode, tune a selected display with the sliders, then open
-Settings > Preset targets. Use this display copies its estimated brightness
+Settings > Day, Evening and Night levels. Use this display copies its estimated brightness
 and warmth into one mode's draft. Review the previews and Save targets.
 Reset this mode restores only that mode's default draft. These actions do not
 adjust screens. Capture excludes temporary dim/blank levels and pending or
@@ -28,14 +43,15 @@ If it cannot reveal the window, use the existing tray icon or retry once startup
 finishes. Normal user permissions are recommended; administrator access is not
 required.
 
-The material interface shows one selected display. The map preserves Windows
-positions and pixel proportions, not physical screen sizes. Night saver stays
-at the top; Desk actions contains global presets and the work-display choice.
-Display actions contains blackout/restore, shortcuts, brightness estimates and
-Advanced controls. Advanced controls opens the classic panel for advertised
-monitor features. Settings > Material interface returns to the material window.
-Settings > Classic interface saves the classic panel as your preferred view.
-The classic panel retains All displays, spatial map navigation and card reflow.
+The window is a drawing of your desk, laid out as Windows arranges the monitors.
+Drag a screen up or down for brightness, sideways for warmth, or use the sliders.
+Pull the cord to move every screen through Day, Evening and Night; past Night it
+starts Night saver. A solid number was reported by the monitor, a hollow one is
+only requested, and a broken outline means the monitor did not answer.
+More for this screen contains contrast, comfort settings, the blackout shortcut,
+the brightness estimate and the monitor's own controls.
+Settings > Classic controls saves the classic panel as your preferred view; its
+Settings > Desk window returns. The classic panel shows every optional control.
 
 Keyboard controls
 Tab/Shift+Tab moves between controls; Enter/Space activates a focused button.
@@ -43,7 +59,7 @@ Ctrl+Page Down/Page Up switches displays. Slider arrows adjust one hardware unit
 or 50 K for warmth; Shift makes ten-unit steps. Home/End selects the endpoints.
 F2 or Enter on a slider opens exact entry. Ctrl/Alt blocks slider adjustments.
 Press F1 or choose Settings > Keyboard controls for the offline guide, including
-classic-only map navigation. Escape closes the guide.
+map navigation in the classic panel. Escape closes the guide.
 
 Exact values
 Click a slider's number, or focus it and press F2/Enter. The exact editor shows the
@@ -53,13 +69,9 @@ Cancel/Escape discard the draft. Refresh replacing the card or disabling the
 control cancels the open entry.
 
 Settings
-The Theme button beside Settings offers Smoke, Frost and Ceramic in one click.
-It shows the current finish. Settings > Appearance opens the same choices.
-Smoke/Frost can request
-Mica, Glass or Solid; Ceramic is opaque. Windows high contrast takes priority,
-and unsupported material or disabled transparency uses an opaque fallback.
-The menu explains unavailable material, high contrast, pending saves and protected
-settings. Ceramic always stays solid and leaves material choices unchecked.
+Settings holds the room, the moths (they can be turned off), the language, mode
+levels, the schedule, Night saver, startup and help. Windows high contrast takes
+priority over every colour in the window.
 A confirmed save updates appearance without changing displays or Night saver.
 The classic panel and shared editors retain Amber, Paper, Ocean and Violet.
 
@@ -102,7 +114,7 @@ Built-in panels use Windows brightness support.
 Some docks and KVMs block control commands; not all panels expose contrast.
 
 Brightness estimates
-Display actions > Brightness estimate lets you set peak/floor luminance and sources.
+More for this screen > Correct the estimate lets you set peak/floor luminance and sources.
 Its preview calculates estimated nits and preset brightness percentages. Save
 changes estimates and future presets; it does not adjust the screen immediately.
 Identical model names share a profile. Endpoint measurement is your declaration,
@@ -110,9 +122,11 @@ not app verification. Existing files are backed up in the settings directory's
 profile-backups folder. If the file changed during editing, cancel and reopen.
 
 Night saver
-Use Night saver in the toolbar. It keeps the primary display on by default;
-choose another under Desk actions > Keep dimmed during Night saver. The work display requests
-5% of its hardware brightness range, rounded down, only if initially brighter.
+Press Night saver, or pull the cord past Night. It keeps the primary display on by default;
+choose another under Settings > Night saver. The work display requests
+5% of its hardware brightness range by default, rounded down, only if initially brighter.
+How bright it stays, in the same place, saves a 0-5% cap for that display.
+Zero requests its hardware minimum, not zero light. Changes apply next session.
 This is independent of the Night reading preset; actual darkness depends on the
 panel's minimum brightness. Unsupported work displays stay unchanged. Other displays
 become black. End Night saver returns the saved brightness, including the
@@ -148,6 +162,10 @@ Integrity
 SHA256SUMS.txt records hashes of the package files. Check the ZIP hash against
 the separate .sha256 file supplied with a release when available. Hashes detect
 file changes; they do not prove who created the package. This package is not
-code-signed. If Windows blocks a download, verify its source before running it.
+code-signed. Windows may warn you before it opens the files, and a PC with Smart
+App Control turned on will not open them. If security software names malware,
+stop and leave protection on.
 
-License: MIT, included in LICENSE.txt.
+Made by Snowy: https://github.com/snowyukitty
+License: MIT, included in LICENSE.txt with the texts for the embedded fonts and
+the .NET runtime.

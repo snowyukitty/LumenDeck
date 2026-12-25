@@ -102,10 +102,11 @@ internal static partial class Program
                 var recovery = fixture.Settings.Find("desk-fixture-0").NightDimBrightnessRaw;
                 ThemeChoice(menu, "paper").PerformClick();
                 SettleSettings(fixture);
-                Assert(night.Count == count && night.KeepsWorkDisplay("desk-fixture-0") &&
-                    fixture.Settings.Find("desk-fixture-0").NightDimBrightnessRaw == recovery && fixture.Transport.Writes == writes &&
-                    cards.Single(c => c.Monitor.IsPrimary).Monitor.Brightness == 5,
-                    "theme switch preserves active Night saver, primary 5% brightness and original recovery level");
+                var lit = cards.Single(c => c.Monitor.IsPrimary).Monitor;
+                Assert(night.Count == count && count == 3 && night.KeepsWorkDisplay("desk-fixture-0"), $"theme switch preserves active Night saver: owed={night.Count}/{count}, dim={night.WorkDim}");
+                Assert(fixture.Settings.Find("desk-fixture-0").NightDimBrightnessRaw is int kept && kept == recovery, $"theme switch preserves the original recovery level: {fixture.Settings.Find("desk-fixture-0").NightDimBrightnessRaw}/{recovery}");
+                Assert(fixture.Transport.Writes == writes, $"theme switch writes no display: {fixture.Transport.Writes}/{writes}");
+                Assert(lit.Brightness == 5, $"theme switch preserves the primary 5% brightness: {lit.Brightness}");
                 Theme.ContrastMode = () => true;
                 SendMessage(form.Handle, 0x001A, IntPtr.Zero, IntPtr.Zero);
                 Application.DoEvents();

@@ -1,24 +1,27 @@
 # LumenDeck
 
-**Set the light. Keep your rhythm.**
+**English** · [日本語](README.ja.md) · [繁體中文](README.zh-Hant.md)
 
-A native Windows remote for the monitors on your desk: brightness and contrast
-where supported, a per-display warmth tint, and presets you can make your own.
-From one window, or one command.
+**Why is the right one always so bright?**
 
-**[See LumenDeck at lumen-deck.pages.dev](https://lumen-deck.pages.dev/)**, in English, Japanese
-and Traditional Chinese: the 1.0.0 window you can download today, and a room to play with
-that shows the next version, which is not in this repository yet.
+LumenDeck is a free, native Windows app for desks with more than one monitor. It
+sets brightness and contrast where the monitor allows it, adds a warmth tint per
+screen, and moves the whole desk through Day, Evening and Night. From one window,
+or one command.
 
 <p align="center">
-  <a href="docs/assets/material-smoke.png"><img src="docs/assets/promotion/readme-1600x1000.png" alt="LumenDeck: Set the light. Keep your rhythm. Editorial poster beside the complete Smoke interface, with sample displays, brightness, contrast, warmth and Night saver." width="1000"></a>
+  <a href="docs/assets/desk-glare.png"><img src="docs/assets/desk-glare.png" alt="The LumenDeck window: three drawn monitors standing on a desk. Moths crowd round the one that is far brighter than the others, with a button that says Shoo. A cord on the right is marked Day, Evening, Night and Night saver." width="1000"></a>
 </p>
 
-Poster around a uniformly reduced **1.5.0 development interface**, with sample
-displays. The opaque reference omits desktop blur and the native window frame.
-[Full-size interface](docs/assets/material-smoke.png) ·
-[Source receipt](docs/assets/material-reference.json) ·
-[Artwork sources and receipt](docs/promotion.md).
+This is version 2.0.0 with three invented displays, drawn by the app itself.
+**[Download 2.0.0 for Windows](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip)**
+(ZIP, 64-bit Windows 10 and 11) or see [all releases](https://github.com/snowyukitty/LumenDeck/releases).
+
+**The files are not signed.** Windows may warn you before it opens them, and a PC with
+Smart App Control turned on will not open them.
+
+[Day](docs/assets/desk-day.png) · [Evening](docs/assets/desk-evening.png) ·
+[Night](docs/assets/desk-night.png) · [Night saver](docs/assets/desk-saver.png)
 
 [![build](https://github.com/snowyukitty/LumenDeck/actions/workflows/build.yml/badge.svg)](https://github.com/snowyukitty/LumenDeck/actions/workflows/build.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -26,15 +29,17 @@ displays. The opaque reference omits desktop blur and the native window frame.
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](#build-from-source)
 
 **Start here:** [Download](#install) · [Set up your desk](#your-first-desk-setup) ·
-[Troubleshoot](#troubleshooting) · [Contribute](CONTRIBUTING.md)
+[Troubleshoot](#troubleshooting) · [Contribute](CONTRIBUTING.md) ·
+[Changes](CHANGELOG.md)
 
-Current source checkpoint: **1.5.0, unreleased**. The published download is
-[v1.0.0](https://github.com/snowyukitty/LumenDeck/releases/tag/v1.0.0);
-its interface and features differ from the source shown here.
-[Changes](CHANGELOG.md) · [Build and package status](docs/release-readiness.md).
+Made by [Snowy](https://github.com/snowyukitty). [Credits](CREDITS.md)
 
-**Find your level.** Select a display on the desk map and adjust the controls it
-supports. Requested settings and hardware observations remain distinct.
+**Shoo the one that glares.** When one screen clearly outshines the rest, moths
+gather on it. One press asks it to match the others, and the same button takes it
+back. The light is estimated from a panel profile; a guess is called a guess.
+
+**Find your level.** Take hold of a screen in the picture and drag: up for brighter, sideways for
+warmer. Requested settings and hardware observations remain distinct.
 
 **Make a mode your own.** Tune one screen, copy its estimated brightness and
 warmth into a mode, review the other displays, then save. Saving changes the
@@ -42,7 +47,8 @@ preset; it does not adjust a screen.
 
 **Keep one screen, darken the rest.** Night saver requests at most 5% of the
 retained display's hardware brightness range and covers the others. End Night
-saver requests their saved brightness back. Check the result on your desk.
+saver requests their saved brightness back. Check the result on your desk. The
+covered screens are not switched off, and this is not a guarantee against burn-in.
 
 An external monitor may not have a brightness slider in Windows. Microsoft's
 [brightness guide](https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-display-brightness-and-color-in-windows)
@@ -54,7 +60,8 @@ that rides the video cable and drives the same values as the on-screen menu. A
 laptop's internal panel can be handled over WMI. Available controls depend on
 the display, driver and connection; brightness and contrast are checked separately.
 
-Runs as an ordinary user. No administrator rights, no drivers, no service.
+Runs as an ordinary user. LumenDeck installs no driver or service. Optional LG
+picture-mode control uses LG's separately installed OnScreen Control app and service.
 
 ```powershell
 lumendeck-cli --list            # every monitor and what it will accept
@@ -73,6 +80,7 @@ lumendeck-cli -m "left" -b 55 -w 5000
 | **Presets targeting estimated luminance** | Day / Evening / Night — choose brightness percentages using panel profiles; edit their targets |
 | **Preset schedule** | Optional: request Day, Evening, Night or Custom at times you choose |
 | **Custom** | Request your remembered manual levels per monitor; presets preserve those levels |
+| **Comfort settings** | Explicitly remember a display's preferred levels, restore them, or compare with the previous setting; compatible LG displays include their hardware picture mode |
 | **Reversible screen blackout** | Per-monitor black overlay plus minimum supported brightness; click or use an optional global shortcut to restore |
 | **Night saver** | Keep one work display on at 5% hardware brightness or lower; darken the others with one click, then restore saved brightness |
 | **Precise adjustment** | Click a slider's value or press F2 to enter an exact value; arrows adjust one hardware unit, Shift adjusts ten |
@@ -81,29 +89,24 @@ lumendeck-cli -m "left" -b 55 -w 5000
 | **Identify** | Puts each monitor's name on its own glass |
 | **Laptop panels** | Internal displays via `WmiMonitorBrightnessMethods` |
 | **Command line** | Scriptable, with JSON output and meaningful exit codes |
-| **Material finishes** | Smoke, Frost and Ceramic; Mica, Glass or Solid, with Windows high-contrast priority. Four palette themes remain in the classic panel |
+| **Too bright** | A screen that clearly outshines the others is pointed out, and one press asks it to match them. A generic estimate is called a guess |
+| **Languages** | The desk window and its sheets in English, Japanese and Traditional Chinese. The first start follows Windows. The classic panel and the command line are in English |
 | **Tray app** | Lives in the notification area; optional start-with-Windows |
 
-LumenDeck works as a **desk remote**: choose a display, adjust its supported
-controls, check the observation, and restore when needed. The default material
-interface connects brightness, contrast, warmth, presets and Night saver to the
-same device controller, settings and recovery paths as the classic panel.
+LumenDeck works as a **desk remote**: take hold of a screen, change its light, and
+see whether the monitor confirmed it. The window is a drawing of your desk that
+uses the same device controller, settings and recovery paths as the classic panel.
 
-**Night saver** remains visible at the top. **Display actions** contains blackout,
-shortcuts and brightness estimates. **Desk actions** applies desk-wide presets
-and chooses the retained Night saver display. **Settings** opens preset targets,
-schedules, startup preferences and appearance choices.
+Drag a screen up or down for brightness and sideways for warmth, or use the sliders
+below. **Pull the cord** to move every screen through Day, Evening and Night; past
+Night it starts **Night saver**. **More for this screen** holds
+[Comfort settings](docs/comfort-settings.md), the blackout shortcut, contrast and
+the brightness estimate. **Settings** holds mode levels, the schedule, startup and
+language. **Classic controls** opens the earlier panel with every optional monitor
+control. [Read the guide to the desk window](docs/material-interface.md).
 
-The visible **Theme** button at the top offers Smoke, Frost and Ceramic. Smoke and Frost can use
-Mica, Glass or Solid; Ceramic stays opaque. Choices apply after a confirmed save
-without rescanning or changing displays. [Compare finishes and classic themes](docs/themes.md).
-
-Click an adjustment's value or focus its slider and press F2/Enter for exact entry.
-Arrows adjust one hardware unit (50 K for warmth); Shift makes ten-unit steps.
-**Ctrl + Page Up / Page Down** switches displays. **Advanced controls (classic)**
-opens the complete optional monitor controls; **Settings > Material interface**
-returns to the material window. The classic panel retains All displays and spatial
-map navigation. [Read the functional interface guide](docs/material-interface.md).
+Click a value or press F2 to type it exactly. **Ctrl + Page Up / Page Down** switches
+displays, and everything works from the keyboard.
 
 Brightness distinguishes its **requested value**, **last observed value**, pending
 readback, matching readback and unconfirmed/failed requests. Contrast requests
@@ -112,10 +115,7 @@ a light measurement; WMI write acceptance alone remains unconfirmed. Switching
 selection never transfers a pending result to another screen. Warmth remains an
 explicitly labeled gamma tint target, and estimated nits stay secondary.
 
-Smoke is the default material finish. Windows contrast themes use system
-foregrounds and surfaces. Unsupported native material or disabled transparency
-uses an opaque fallback. Shared editors keep their classic palette. See the
-[interface design notes](docs/ui-design.md).
+Windows contrast themes use system colours. See the [interface design notes](docs/ui-design.md).
 If an adjustment fails or cannot be confirmed, its card keeps a notice with
 Connection help and Dismiss. Other actions and retries do not erase that history;
 dismissing the notice does not confirm the change. Refresh replaces the cards
@@ -173,15 +173,15 @@ The built-in starting points are Day 160 nits / 6500 K, Evening 100 nits / 5000 
 Night 60 nits / 4000 K. These are editable product choices for lit, softer and dim
 rooms, not medically established comfort targets. **Settings > Comfort guide**
 explains how to adjust for readable text, room light and colour work, with offline
-research references. See the [evidence and limits](docs/comfort-research.md).
+research references.
 Choose **Settings > Preset targets…** to change them;
 the editor previews the brightness percentage each connected display would
 receive. Saving changes future preset requests only, in the window, tray and
 `lumendeck-cli --preset`; it does not adjust a display or your Custom levels.
 
 **Make a mode from a comfortable screen:** adjust one display with the sliders,
-then open **Settings > Preset targets** (or **Display actions > Use this display
-in a mode** in the material interface). Choose **Use this display** under Day,
+then open **Settings > Day, Evening and Night levels** (or **More for this screen > Use
+this light in a mode**; the classic panel says **Preset targets**). Choose **Use this display** under Day,
 Evening or Night. It copies the selected display's estimated nits and current
 warmth into that mode's draft. Review the per-display previews, then save.
 **Reset this mode** restores only that mode's built-in draft; other edits stay.
@@ -193,7 +193,7 @@ Restore or check the display and reopen the editor; numeric editing remains
 available. Cross-display matching and round-tripping through whole-number nits
 are estimates, not a promise of identical brightness or appearance.
 
-[See the personal preset editor](docs/assets/preset-personalize.png) ·
+[See the preset editor of the classic panel](docs/assets/preset-personalize.png) ·
 [How capture and saving work](docs/preferences.md)
 
 ### 2. Warmth when the monitor ignores colour writes
@@ -235,21 +235,21 @@ identical), shows your desk schematically, and has its own **Identify**.
 
 ## Install
 
-This README describes the current source. Check the release notes for the
-features included in a downloaded version; changes under **Unreleased** in the
-[changelog](CHANGELOG.md) are not yet part of a published download.
+1. Download [LumenDeck-2.0.0-win-x64.zip](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip).
+2. Extract the whole ZIP into a folder you want to keep.
+3. Open `LumenDeck.exe`. There is nothing to install, and no administrator access or
+   .NET runtime is needed.
 
-Download the attached app files from **[Releases](https://github.com/snowyukitty/LumenDeck/releases)**.
-The published [v1.0.0](https://github.com/snowyukitty/LumenDeck/releases/tag/v1.0.0)
-offers separate self-contained executables. Its attached release notes describe
-that download; the current development source includes additional features
-described throughout this README.
+**Coming from 1.0.0 or a 1.x build?** Choose **Exit** from the LumenDeck icon near the
+clock, then open the new `LumenDeck.exe`. Settings are kept in your Windows account, so
+your warmth, levels and preferences stay. If you had turned on start with Windows,
+opening the new copy once points that entry at it.
 
 ### Will it work with my displays?
 
 LumenDeck discovers each control separately. A missing contrast slider does not
-mean that brightness or the whole connection failed. These are the current
-source's control paths, not a tested-device list or a promise for every panel:
+mean that brightness or the whole connection failed. These are the
+control paths, not a tested-device list or a promise for every panel:
 
 | What you want to change | What it depends on | First check |
 |---|---|---|
@@ -258,7 +258,7 @@ source's control paths, not a tested-device list or a promise for every panel:
 | Per-display warmth | GPU gamma-ramp support; restoration uses a captured or stored baseline | Check the visible result. An unreadable baseline can prevent reliable restoration. HDR, calibration tools and drivers can affect behavior; full ICC/HDR compatibility is not established. |
 | Screen blackout / Night saver | A black overlay, with minimum hardware brightness when available | Restore one screen and verify its brightness before relying on a whole-desk setup. Without brightness support, the overlay still works; it does not turn the monitor off. |
 
-Open **Connection help** in a build that includes it for the observed controls
+Open **Connection help** for the observed controls
 and recovery steps. After changing a cable or monitor setting, choose **Refresh**;
 it can also reapply saved warmth and retry active blackout recovery. Start with
 [one display](#your-first-desk-setup) before changing the whole desk.
@@ -272,18 +272,15 @@ Two executables:
 | `LumenDeck.exe` | the window and the tray icon |
 | `lumendeck-cli.exe` | the command line |
 
-- **Separate EXE assets:** download `LumenDeck.exe` into a folder you want to keep,
-  then open it. Download `lumendeck-cli.exe` too if you want command-line controls.
-  No extraction or separate .NET runtime is needed.
-- **Portable ZIP:** if the release offers an app ZIP, extract the whole archive,
-  then open `LumenDeck.exe`. GitHub's automatic **Source code** archives contain
-  source files; build those using the instructions below.
+Both are in the ZIP and need no separate .NET runtime. GitHub's automatic
+**Source code** archives contain source files; build those using the instructions below.
 
-The development portable package includes offline **QUICKSTART.txt**, the MIT
+The ZIP includes offline **QUICKSTART.txt**, the MIT
 licence and **SHA256SUMS.txt**. A separate `.zip.sha256` records the archive hash.
 Hashes detect changed files; they do not establish the publisher's identity.
-Packages are currently unsigned. Choose **Settings > About LumenDeck** for
-version/build and offline help when your build includes that entry.
+The files are not signed: Windows may warn you, and a PC with Smart App Control
+turned on will not open them. **Settings > About LumenDeck** shows the version and
+build.
 
 If Windows Security detects malware or blocks the download, stop and read
 [download security](docs/download-security.md). An unsigned-app reputation
@@ -316,8 +313,7 @@ be both prints nothing when piped.
 
 ### Your first desk setup
 
-For builds with the controls described here, start with one display before
-changing the whole desk:
+Start with one display before changing the whole desk:
 
 1. Choose **Identify** and match the physical screen to its card. If a display
    or slider is missing, open **Connection help** before adjusting another card.
@@ -417,10 +413,12 @@ brightness control still gets the black overlay.
 
 ### One-click night desk
 
-Press **Night saver** in the toolbar or tray menu. The Windows primary display
-is kept on by default; change and remember that choice under **Desk actions… >
-Keep working on**. Its brightness is requested at **5% of its hardware control
-range**, rounded down to a supported unit. A display already darker stays unchanged.
+Press **Night saver**, pull the cord past Night, or use the tray menu. The Windows primary display
+is kept on by default; change and remember that choice in **Settings >
+Night saver** (**Desk actions…** in the classic panel). Its brightness is requested at **5% of its hardware control
+range** by default, rounded down to a supported unit. The same place offers
+**How bright it stays** to save a 0-5% cap for that display. Zero means the
+hardware minimum, not black. A display already darker stays unchanged.
 This low target is independent of the **Night** reading preset. It is not measured
 light output: a panel's minimum brightness still limits how dark it can get.
 Displays without brightness control stay unchanged, with a warning.
@@ -548,10 +546,8 @@ If your download has no About entry, use `lumendeck-cli --version` or name the
 release you downloaded. If it has no support-report command or preview, describe
 the issue and leave that optional field blank; raw diagnostics are not required.
 
-The published `v1.0.0` download has inconsistent embedded version labels:
-the GUI reports `1.1.0`, while the CLI reports `1.0.0`. If you use that download,
-include the release tag and the reported version when opening an issue. Current
-builds use one shared version and verify both executables before packaging.
+The old `v1.0.0` download has inconsistent version labels: the window reports
+`1.1.0`, the command line `1.0.0`. If you still use it, name the release tag.
 
 For an issue, choose **View support report** in Connection help and review the
 exact preview before pressing **Copy report**. The CLI equivalent is
@@ -648,9 +644,6 @@ with sources and measurement conditions are especially useful. For code changes,
 start with the [architecture and extension map](docs/architecture.md), then follow
 the focused verification route for the behavior you change.
 
-The [current milestone checkpoint](docs/checkpoint.md) records implementation scope,
-verification and the remaining real-monitor acceptance work before a release.
-
 ---
 
 <sub>Keywords: Windows monitor brightness control, external display brightness,
@@ -659,6 +652,8 @@ blue light filter, night mode, contrast control, monitor input source switching,
 KVM, tray app, command line, C#, .NET, WinForms, f.lux alternative, Twinkle Tray
 alternative, Monitorian alternative, Windows 10, Windows 11.</sub>
 
-## Licence
+## Licence and credits
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). LumenDeck, its moths and its cat are made by
+[Snowy](https://github.com/snowyukitty). [CREDITS.md](CREDITS.md) lists the fonts and
+other work it builds on, and has a credit line you can copy.

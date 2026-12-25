@@ -15,10 +15,10 @@
     there is no case for versioning them apart. Set it here, once.
   -->
   <PropertyGroup>
-    <Version>1.5.0</Version>
+    <Version>2.0.0</Version>
     <Company>LumenDeck</Company>
-    <Authors>LumenDeck contributors</Authors>
-    <Copyright>Copyright (c) LumenDeck contributors</Copyright>
+    <Authors>Snowy (snowyukitty)</Authors>
+    <Copyright>Copyright (c) 2026 Snowy (snowyukitty)</Copyright>
     <RepositoryUrl>https://github.com/snowyukitty/LumenDeck</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

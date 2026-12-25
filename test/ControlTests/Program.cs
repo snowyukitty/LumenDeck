@@ -10,6 +10,12 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--comfort-only"])
+        {
+            try { CheckComfort(); Console.WriteLine($"PASS: {_checks} comfort checks; fake hardware only."); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }
+            return;
+        }
         if (args is ["--capabilities-only"])
         {
             try
@@ -119,10 +125,16 @@ internal static partial class Program
                 try
                 {
                     CheckNightSaver(directory);
-                    CheckNightDim(directory);
+                    CheckNightDim(directory); CheckNightWayBack(directory);
                     Console.WriteLine($"PASS: {_checks} night saver checks; fake transport, temporary settings and off-desktop overlays only.");
                 }
                 catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }
+                return;
+            }
+            if (args is ["--desk-light-only"])
+            {
+                CheckDeskLight(directory);
+                Console.WriteLine($"PASS: {_checks} desk light checks; arithmetic and temporary settings only.");
                 return;
             }
             if (args.Length is 1 or 2 && args[0] == "--schedule-only")
@@ -153,6 +165,7 @@ internal static partial class Program
                 return;
             }
             CheckSettingsStorage(directory);
+            CheckDeskLight(directory);
             CheckCliArguments();
             CheckCliWarmth(directory);
             CheckCliAdjustments(directory);
@@ -181,11 +194,12 @@ internal static partial class Program
             CheckSlider();
             CheckSliderInputOwnership();
             CheckDdcWorker();
+            CheckComfort();
             CheckInstanceActivation();
             CheckBlanking(directory);
             CheckBlackoutRebind(directory);
             CheckNightSaver(directory);
-            CheckNightDim(directory);
+            CheckNightDim(directory); CheckNightWayBack(directory);
             Console.WriteLine($"PASS: {_checks} control checks; no physical monitor writes or user settings changes.");
         }
         finally { Directory.Delete(directory, recursive: true); }

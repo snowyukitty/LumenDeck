@@ -1,7 +1,7 @@
 # Settings storage and recovery
 
 `settings.json` contains preferences (including the app palette `ThemeId`), saved warmth and Custom levels, edited preset
-targets, the preset schedule, shortcuts,
+targets, explicit per-display `ComfortProfiles`, the preset schedule, shortcuts,
 the night-work display choice, and recovery markers for reversible screen
 blackouts. GUI and CLI share the file under `%APPDATA%\LumenDeck`.
 
@@ -100,10 +100,22 @@ Synchronous Save returns Busy while a prepared operation awaits UI completion,
 even if its disk work already ended. Blackout admission then refuses before
 dimming; restoration attempts still proceed, and subsequent ordinary saves can
 capture the settled recovery state. All managed FormClosing events wait by
-cancellation while either settings or profile saving is pending. Retry Exit
-afterward; it captures a final current snapshot synchronously before cleanup.
+cancellation while either settings or profile saving is pending. If only a routine
+checkpoint is running, Exit follows it by itself, unless the window is opened again
+first. During a preference, editor or profile save the outcome is shown first; use Exit
+again afterward. Exit captures a final current snapshot synchronously before cleanup.
 Forced disposal/process termination and actual Windows shutdown behavior are
 not covered by this ordering guarantee.
+
+A press on Night saver, a blackout or a preference that lands during such a write is
+not refused in the window. MainForm keeps one request per action and runs it when the
+write has completed, before any further ordinary save. A second press of the same
+toggle takes the first one back, as does a preset, the cord or Exit for a waiting
+Night saver. A request holds the screen, values and scan it was made with. If the
+displays were scanned again meanwhile, Night saver and a blackout do nothing and say
+so. Remember this light stores the light from the moment of the press. A comparison
+cannot open while a request waits. Nothing is dimmed until the recovery record is on
+disk. Ending Night saver returns the light at once and closes its record afterwards.
 
 Blackout/final-exit saves, Windows startup operations and gamma-baseline saves
 remain synchronous. This change improves ordinary settings-write responsiveness,

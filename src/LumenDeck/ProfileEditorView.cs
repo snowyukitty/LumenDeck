@@ -44,7 +44,7 @@ internal sealed class ProfileEditorView : UserControl
         _scroll.Controls.Add(_content);
         Controls.Add(_scroll);
         Add(Copy("Brightness estimate", Theme.H1));
-        Add(Copy(context.DisplayName ?? context.ModelName, Theme.H2));
+        Add(Copy(Monitor.Plain(context.DisplayName ?? context.ModelName), Theme.H2));
         Add(Copy("Saved for model names containing this full name. Identical models share it; a more specific existing match can take precedence."));
         Add(Copy("This changes estimated nits and future preset calculations. Saving does not adjust the screen. All figures below are model estimates."));
         Add(Copy(store.CurrentSource switch

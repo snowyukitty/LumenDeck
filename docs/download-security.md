@@ -12,7 +12,9 @@ of that exact file. An unrecognized-app or unknown-publisher prompt concerns app
 reputation or publisher identity. Microsoft documents the
 [difference between Defender Antivirus and SmartScreen](https://learn.microsoft.com/en-us/defender-xdr/developer-faq)
 and how [download reputation works](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
-LumenDeck downloads are currently unsigned. This does not establish why a
+LumenDeck downloads are currently unsigned. With Smart App Control turned on,
+Windows 11 does not open an unsigned download at all and offers no way past it;
+LumenDeck cannot run on that PC for now. Being unsigned does not establish why a
 particular file was detected. Signing does not guarantee that a new download
 will have no reputation warning.
 
@@ -54,7 +56,7 @@ a new build.
 Before an automated scan, review the security product's cloud/sample-submission
 behavior. A local command can still trigger an upload under the device's existing
 policy. Microsoft's [cloud-protection configuration guide](https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-configure)
-documents automatic sample submission. Obtain owner approval for any upload;
+documents automatic sample submission. Decide about any upload beforehand;
 do not change protection settings to make a test run.
 
 For `MpCmdRun`, exit code `0` alone does not establish that nothing was detected:
@@ -67,7 +69,7 @@ handling; it does not document an offline or no-upload guarantee. See the
 
 Microsoft's [submission guide](https://learn.microsoft.com/en-us/defender-xdr/submission-guide)
 describes submitting the exact file as a software developer and waiting for a
-final determination. Any submission or file upload needs the owner's approval;
+final determination. Any submission or file upload is a separate decision by the maintainer;
 this guide does not send anything. A new release still needs its own download
 and security acceptance. Do not close the existing report or claim it is fixed
 solely because the source was rebuilt or signed.

@@ -33,7 +33,6 @@ serials, device identifiers, paths or raw errors. It does not upload anything.
 Display counts and ranges still describe a setup, so this is data minimization,
 not an anonymity guarantee.
 
-These report/profile-editing features describe the current development source.
 If your downloaded release lacks them, describe the problem and name the release
 or use `lumendeck-cli --version`; the support report is optional. You do not need
 to share raw diagnostics to open a bug report.

@@ -45,6 +45,7 @@ internal static partial class Program
             var refresh = FocusRefresh(form);
             PumpUntil(() => refresh.IsCompleted, "showcase discovery at native DPI");
             refresh.GetAwaiter().GetResult();
+            Checkpoint(fixture);
             PickMapDisplay(form, stacked ? 1 : 0);
 
             var sizes = stacked ? new[] { ("stacked", new Size(1016, 729)) }

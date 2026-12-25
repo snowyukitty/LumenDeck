@@ -1,7 +1,7 @@
 namespace LumenDeck;
 
 /// <summary>What Night saver did to the work display it keeps on.</summary>
-internal enum NightWorkDim { None, Dimmed, AlreadyDim, Unsupported, NotSaved }
+internal enum NightWorkDim { None, Dimmed, AlreadyDim, Unsupported, NotSaved, NoWayBack }
 
 /// <summary>
 /// Own only the blackouts created by this night session, plus the temporary
@@ -13,6 +13,8 @@ internal sealed class NightSaver
     // preset. This is a percentage of the display's reported control range,
     // not measured light output; its physical minimum remains panel-dependent.
     internal const int WorkBrightnessPercent = 5;
+
+    public int RequestedPercent { get; private set; } = WorkBrightnessPercent;
 
     private readonly ScreenBlanker _blanker;
     private readonly AppSettings _settings;
@@ -41,8 +43,18 @@ internal sealed class NightSaver
     /// <summary>Protect even an already-dark work display from automatic presets.</summary>
     public bool KeepsWorkDisplay(string key) => Count > 0 && key == _workKey;
 
+    /// <summary>This session wrote down that display's light and will give it back.</summary>
+    public bool Owes(string key) => key != null && (_screens.Contains(key) || key == _dimmed);
+
+    /// <summary>Displays whose brightness was left alone, because nobody knows what to give back.</summary>
+    public IReadOnlyList<string> Untold { get; private set; } = [];
+
+    /// <param name="wayBack">
+    /// The brightness each display gets back, where that is not the present one. It goes into the recovery record;
+    /// the only brightness requested here is the dim one. A null value: that display's light is not known.
+    /// </param>
     /// <returns>The number of failed blackouts, or -1 if the work display is unavailable.</returns>
-    public int Start(IEnumerable<Monitor> monitors, string workKey)
+    public int Start(IEnumerable<Monitor> monitors, string workKey, IReadOnlyDictionary<string, int?> wayBack = null)
     {
         var desk = monitors.ToList();
         var work = desk.FirstOrDefault(m => m.StableKey == workKey);
@@ -50,15 +62,17 @@ internal sealed class NightSaver
             return -1;
         if (Count > 0) return 0;
         _workKey = workKey;
+        int? Back(Monitor m) => wayBack != null && wayBack.TryGetValue(m.StableKey, out int? light) ? light : _worker.Trusted(m);
+        Untold = [.. desk.Where(m => m.SupportsBrightness && !_blanker.IsBlanked(m.StableKey) && Back(m) == null).Select(m => m.DisplayName)];
 
         int failed = 0;
         foreach (var m in desk.Where(m => m.StableKey != workKey))
         {
             if (_blanker.IsBlanked(m.StableKey)) continue;
-            if (_blanker.Blank(m, activate: false)) _screens.Add(m.StableKey);
+            if (_blanker.Blank(m, activate: false, Back(m))) _screens.Add(m.StableKey);
             else failed++;
         }
-        WorkDim = DimWork(work);
+        WorkDim = DimWork(work, Back(work));
         return failed;
     }
 
@@ -66,21 +80,25 @@ internal sealed class NightSaver
     /// Request a very low work-display brightness, independently of reading
     /// presets, and never raise a display that is already darker.
     /// </summary>
-    private NightWorkDim DimWork(Monitor work)
+    private NightWorkDim DimWork(Monitor work, int? back)
     {
+        RequestedPercent = _settings.NightBrightnessFor(work.StableKey);
         if (!work.SupportsBrightness) return NightWorkDim.Unsupported;
         // Round downward so even a coarse hardware range stays at or below
         // the cap rather than rounding a 0-255 display up to 5.1%.
         int target = (int)Math.Floor(work.BrightnessMin +
-            (work.BrightnessMax - (double)work.BrightnessMin) * WorkBrightnessPercent / 100);
+            (work.BrightnessMax - (double)work.BrightnessMin) * RequestedPercent / 100);
         // A marker left by an earlier, unrecovered dim already holds the real
         // original brightness; the current level is not it, so keep the marker.
         bool owed = _settings.NightDimActiveFor(work.StableKey);
+        // A refused request is not the level the display is at.
+        int now = _worker.Trusted(work) ?? work.BrightnessMax;
         if (!owed)
         {
-            if (target >= work.Brightness) return NightWorkDim.AlreadyDim;
+            if (back is not int light) return NightWorkDim.NoWayBack;
+            if (target >= now && light == now) return NightWorkDim.AlreadyDim;
             // Persist the way back before changing anything, as a blackout does.
-            _settings.SetNightDim(work.StableKey, work.DisplayName, true, Presets.RawToPercent(work, work.Brightness), work.Brightness);
+            _settings.SetNightDim(work.StableKey, work.DisplayName, true, Presets.RawToPercent(work, light), light);
             if (!_settings.Save())
             {
                 _settings.SetNightDim(work.StableKey, work.DisplayName, false, null, null);
@@ -88,8 +106,8 @@ internal sealed class NightSaver
             }
         }
         _dimmed = work.StableKey;
-        _dimTarget = Math.Min(target, work.Brightness);
-        if (target < work.Brightness) _worker.Set(work, DdcWorker.Feature.Brightness, target);
+        _dimTarget = Math.Min(target, now);
+        if (target < now) _worker.Set(work, DdcWorker.Feature.Brightness, target);
         return NightWorkDim.Dimmed;
     }
 

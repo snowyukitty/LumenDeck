@@ -73,7 +73,7 @@ internal static partial class Program
                 "DPI transition bounds command/card layout work and bar height churn");
             var metrics = (form.Size, bar.Height, cards[0].Width, cards[0].Height, bar.NightButton.Font.Size);
             if (settled.TryGetValue(target.Dpi, out var previous))
-                Assert(metrics == previous, "repeated DPI round trips do not drift window, card, bar or font dimensions");
+                Assert(metrics == previous, $"repeated DPI round trips do not drift window, card, bar or font dimensions: previous={previous}, current={metrics}");
             else settled[target.Dpi] = metrics;
             foreach (CommandSection section in bar.Controls)
                 Assert(section.Commands.Controls.Cast<Control>().All(c => section.Commands.ClientRectangle.Contains(c.Bounds)),

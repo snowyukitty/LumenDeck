@@ -4,9 +4,91 @@ Notable changes, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-26
 
-No further changes recorded.
+The first public download since 1.0.0. It also contains everything listed under 1.4.1 to
+1.6.0 below, which was never offered as a download.
+
+### Changed
+
+- The default window is now a drawing of your desk. Take hold of a screen to change
+  its brightness or warmth, or pull the cord to move every screen through Day,
+  Evening and Night, including the moments between them.
+- Requested, confirmed, waiting and unanswered values are drawn differently. A
+  monitor that does not answer is shown at the last value it reported. One that waits
+  behind a slower monitor is waiting its turn, and says for which.
+- The hidden classic panel no longer updates its labels during a drag.
+- The first start speaks the language of Windows, if it is Japanese or Traditional
+  Chinese. A saved choice is never replaced.
+- Opening the new version while an old one still runs says how to close the old one.
+- About names the author, with a link that opens your browser. LumenDeck itself still
+  makes no network connection.
+- One ZIP with both programs replaces the separate downloads of 1.0.0. Its licence file
+  now carries the texts for the embedded fonts and the .NET runtime.
+- The README is also in Japanese and Traditional Chinese.
+
+### Fixed
+
+- Night saver, a blackout or a preference pressed while settings were being written
+  was refused, although nothing was wrong. It now follows the write. Nothing goes dark
+  before the way back is saved, as before. If the displays change while it waits, it
+  does nothing and says so.
+- Exit pressed while a routine checkpoint was being written did nothing, and the tray
+  did not say so. LumenDeck now closes right after that write. A choice still being
+  saved keeps the window open until its result is known, as before.
+- Save in the classic mode-level and schedule editors was refused in the same moment.
+  It now waits its turn.
+- A brightness a monitor had refused could be written down as the level to restore
+  after a blackout or Night saver. The last level it reported is used instead.
+- After a pull of the cord, a screen that Night saver could not take on stayed at the
+  lower light. It now gets the light from before the pull.
+- A display that gives no name of its own was shown as `\\.\DISPLAY1`. The window, the tray and
+  messages now say "Screen 1". The command line and saved settings keep the device name.
+- One press still undoes Shoo when a screen settled beside the value it was asked for.
+
+### Added
+
+- Moths point out a screen that outshines the others; Shoo asks it to match them.
+  Only values a screen reported count. Generic estimates only ask, are called a guess,
+  or say nothing. One press gives that screen its earlier light back. The moths can be turned off, and "I like it bright" is taken back under
+  More for this screen, "Say when it outshines the rest".
+- Remember this light, and one press to go back to it.
+- English, Japanese and Traditional Chinese for the desk window, its sheets, warnings
+  and tray menu.
+- Mode levels, the schedule, the brightness estimate, comfort settings, the monitor's
+  other controls, the shortcut, the support report and About open as sheets beside
+  the desk instead of separate windows. The schedule is a ring of the day whose
+  times can be dragged or typed. The classic panel keeps its own editors.
+- Contrast themes, reduced motion, names and reading order for screen readers in the
+  desk window.
+- The desk window follows the text size set in Windows, up to 225 %. The picture gives
+  way to the words, and a small window scrolls.
+
+### Removed
+
+- The Smoke, Frost and Ceramic finishes and their Mica and Glass backdrops. Saved
+  choices stay in the settings file. The classic panel and its themes are unchanged.
+
+## [1.6.0] — 2026-11-09
+
+### Added
+
+- Per-display Comfort settings: explicitly remember supported levels independently
+  of moving Custom slider memory, restore the reference, or restore the previous
+  observation while the editor stays open. Saving does not adjust a display.
+- Optional LG OnScreen Control hardware picture-mode selection and restoration,
+  with fresh identity resolution, mode-first restoration and hardware readback.
+- Exclusive adjustment ownership during comparisons, temporary dim/blank capture
+  exclusion, partial-failure feedback and an offline guide to capture limits.
+
+## [1.5.1] — 2026-11-08
+
+### Added
+
+- Per-display Night saver brightness caps from 0-5%, saved under Desk actions
+  in both interfaces. Zero requests the hardware minimum; existing preferences
+  default to 5%. Restoration and manual takeover preserve their existing behavior.
+- Toolbar, tray and material help report the selected work display's saved cap.
 
 ## [1.5.0] — 2026-10-16
 
@@ -77,8 +159,7 @@ Desktop/source checkpoint improving theme discoverability.
 
 Versioned desktop checkpoint following owner review of the compact interface.
 The GUI, CLI, window title, About information and package use one shared version.
-This entry records the source milestone; publication status and remaining hardware
-acceptance are tracked in [release readiness](docs/release-readiness.md).
+This entry records a source milestone.
 The 2026-10-16 follow-up repairs Night saver and adds complete app themes within
 the same development version.
 
@@ -678,7 +759,7 @@ selected; local candidate version numbers do not establish publication.
 
 The first published GitHub download offered separate self-contained
 `LumenDeck.exe` and `lumendeck-cli.exe` assets. See its [original release notes][1.0.0]
-for the features in that build. The development baseline and Unreleased work
-above are separate from that published download.
+for the features in that build. The development baseline
+above is separate from that download.
 
 [1.0.0]: https://github.com/snowyukitty/LumenDeck/releases/tag/v1.0.0

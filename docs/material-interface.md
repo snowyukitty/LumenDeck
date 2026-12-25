@@ -1,131 +1,135 @@
-# Functional material interface
+# The desk window
 
-The default desktop interface uses WPF for Smoke, Frost and Ceramic finishes.
-It shares the existing WinForms controller, worker, tray, settings store, schedule,
-blackout recovery and Night saver lifecycle. It is not a second monitor engine.
-The standalone study under `experiments/MaterialStudy` remains a historical design
-fixture; launch the installed LumenDeck application for actual control.
+The default window is a drawing of your desk. Each monitor stands where Windows
+says it stands, glowing with the light LumenDeck asked it for. You change the
+light by taking hold of the drawing.
 
-## Everyday controls
+[Day](assets/desk-day.png) · [Evening](assets/desk-evening.png) ·
+[Night](assets/desk-night.png) · [Night saver](assets/desk-saver.png) ·
+[Smallest window](assets/desk-compact.png) ·
+[High contrast](assets/desk-contrast.png)
 
-- Select a display on the Windows desktop map. Its rectangles retain one uniform
-  scale and translation, including negative origins and portrait/stacked layouts.
-- Adjust brightness, contrast and warmth. Click a value or focus its slider and
-  press F2/Enter for exact entry. Hardware units and kelvin are explicitly labeled.
-  Arrow keys step by one unit (50 K for warmth); Shift makes ten-unit steps.
-  Ctrl+Page Up/Down switches displays without changing their settings.
-- Day, Evening, Night and Custom below the sliders affect the selected display.
-  Desk actions applies presets across the desk and chooses the Night saver work
-  display. Manual adjustments and Custom use the existing persistence path.
-- Night saver stays visible at the top. It requests at most 5% hardware brightness
-  on the retained work display and darkens the others; End Night saver uses the
-  existing restoration records. These are requests, not measured darkness.
-- Display actions contains blackout/restore, the screen shortcut, the brightness
-  estimate editor, **Use this display in a mode…** and advanced controls. The
-  mode action opens the preset editor with a snapshot of the selected display;
-  it does not save or adjust it. Advanced controls opens the classic panel
-  for advertised input source, volume, RGB and other optional monitor features.
-- Settings contains preset targets, schedule, startup preferences, help and Exit.
-  The footer reports saving and scheduling state; adjustment feedback distinguishes
-  requested values from observations. Estimates follow the current brightness.
+## Using it
 
-**Find your comfortable settings** opens the offline Comfort guide. Start by
-tuning one screen for readable text and your room light, then copy its estimated
-brightness and warmth into a mode with **Use this display**. Review the other
-screens' previews before saving. See the [preset editor reference](assets/preset-personalize.png)
-and [research rationale](comfort-research.md).
+- **Take hold of a screen.** Drag up or down for brightness, sideways for warmth.
+  A click selects it; the sliders below then belong to that screen.
+- **Pull the cord** to move the whole desk through Day, Evening and Night, with
+  every moment between them. Each screen gets its own percentage for the same
+  estimated light. Pulled past Night, the cord starts Night saver. Ending it brings
+  back the light from before that pull, brightness and warmth. While the hand is past
+  Night nothing is asked of the screens. That earlier light is only written down, never
+  sent, so no screen gets brighter on the way in. A screen adjusted by hand while Night
+  saver waits comes back to that newer value.
+- **Back to my own levels** requests each screen's remembered Custom levels again.
+- **Remember this light** stores the selected screen's level and tint as its
+  [comfort reference](comfort-settings.md); later the same button goes back to it.
+- **Turn this one black** covers one screen; click its glass to bring it back.
+- **More for this screen** holds per-screen modes, contrast, comfort settings, the
+  brightness estimate, the blackout shortcut and the monitor's other controls.
+- **Settings** holds the room, moths, language, mode levels, schedule, the screen
+  Night saver keeps lit, startup, help, Classic controls and Exit.
+- Click a number, or press F2 or Enter on a slider, to type an exact value.
 
-## Appearance and compatibility
+| Key | On a screen | On the cord |
+| --- | --- | --- |
+| Up / Down | Brightness, one step | Lighter or darker |
+| Left / Right | Cooler or warmer, 50 K | — |
+| Page Up / Page Down | — | Previous or next mode |
+| Home / End | — | Day or Night |
 
-The **Theme · <current finish>** button sits immediately left of Settings and
-opens a single menu with Smoke (dark), Frost (light), Ceramic (warm solid), then
-Mica, Glass and Solid material choices. It remains visible in the minimum-size
-window alongside Settings and Night saver. Settings > Appearance remains an
-alternate entrance to the same choices and save guards.
-Smoke and Frost can request Mica, Glass (DWM Acrylic) or Solid. Ceramic always uses
-an opaque surface. Windows high contrast takes priority; unavailable backdrops or
-disabled Windows transparency fall back to an opaque foundation. A successful DWM
-call does not prove the compositor produced a particular visual appearance.
+Ctrl + Page Up / Page Down switches displays, F5 looks for screens again, F1 shows
+the keys and Escape closes a sheet.
 
-The menu explains pending saves, protected settings, Windows high contrast,
-Ceramic's solid surface and unavailable transparency. Ceramic leaves the material
-choices unchecked and disabled; choosing Smoke or Frost restores the saved
-material preference. The button and its accessibility name report the active
-finish; the footer reports the requested material or explicit Solid fallback.
-Actual compositor appearance remains controlled by Windows.
+## What the picture claims
 
-`MaterialFinish`, `MaterialBackdrop` and `UseMaterialInterface` are saved only
-through the normal confirmed-settings transaction. A failed save retains the live
-choice and draft input. Unknown values fall back without being silently rewritten.
-Appearance changes do not enumerate displays or send brightness/gamma commands.
+The light around a screen comes from its panel estimate. It is not a measurement.
 
-Settings > Classic interface saves the classic panel as the preferred interface.
-In that panel, Settings > Material interface switches back. Opening Advanced
-controls switches for the current session without changing that preference.
-The classic panel retains All displays, spatial map navigation, four palette
-themes and the complete optional control surface. Shared editors retain their
-classic palette. The material shell does not pretend those editors were rewritten.
+| Drawn as | Meaning |
+| --- | --- |
+| Solid number | The monitor reported this value |
+| Hollow number | Requested; the monitor has not said it back yet |
+| Dotted outline, thin light | Still waiting after more than a second |
+| Dashed outline | It did not answer, or answered something else. The number is the last value it reported |
+| Woven glass, no light | This screen does not let a PC set its brightness |
+| Dark glass | LumenDeck covered it |
 
-Closing and minimising follow the saved keep-running preference. A normal Exit
-waits for pending saves and follows the original restoration/disposal path. A
-second launch reveals the active presentation through the existing singleton
-activation channel. WinForms/WPF modeless keyboard interop is enabled explicitly.
+A drag sends only the newest value, and the last value is always sent. One worker
+writes to all monitors in turn, so a monitor that answers slowly also delays the
+others.
+
+## One screen too bright
+
+Moths gather on a screen that is clearly brighter than the others. **Shoo** asks it
+to match them; **I like it bright** leaves that screen alone from then on. With a
+profile you entered the threshold is 1.3 times the others. With only a generic
+estimate it is 1.6 times, every screen that is lit must have answered, and it stays
+a question: the window says it is a guess, the button reads **Try dimming it**, and
+the result is called matched by a guess. Below that it says nothing. Either way the
+screen's first button then goes back to its earlier light. Brightness and warmth are
+each undone only if Shoo changed them and nothing else has since, so a refused
+brightness does not lose the way back for the warmth. While a screen is still answering, Shoo changes nothing and says so.
+Turn off **Moths in the room** and the screen is marked with short rays
+and the button reads **Even it out**.
+
+## Sheets
+
+Mode levels, the schedule, the brightness estimate, comfort settings, the monitor's
+other controls, the blackout shortcut, the support report and About open beside the
+desk. A sheet closes only after its change is saved. Leaving one with unsaved
+changes asks once. A new scan does not take a draft of levels, times or an estimate
+away. On the schedule, drag a dot round the ring or type the time.
+
+## Languages, contrast and motion
+
+The window, its sheets, warnings and tray menu speak English, Japanese and
+Traditional Chinese. The first start follows the language of Windows; after that your
+choice in Settings counts. The support report stays in English because the person who
+receives it has to read it. The command line, the classic panel and message boxes
+before the window opens are English too.
+
+A Windows contrast theme replaces every colour of the room with the theme's own:
+light becomes contour lines, dark screens are cross-hatched, unknown ones hatched
+one way, and the modes on the schedule are numbered instead of coloured. The moths
+and the cat keep their colours. When Windows animations are off, everything is at
+once where it belongs. The text size set in Windows is followed up to 225 %; the
+picture gives way to the words, and what does not fit scrolls.
+
+Tab and a screen reader go the same way: title row, screens from left to right, the
+moths' sentence, the cord and its modes, then the chosen screen. A sheet keeps Tab
+inside until it is closed.
+
+## Classic controls
+
+**Settings > Classic controls** keeps the earlier panel as the preferred window,
+and its **Settings > Desk window** returns. The panel has its own
+[four themes](themes.md) and the complete optional monitor controls.
+
+`DeskRoom`, `DeskMoths`, `DeskLanguage` and each display's `BrightIsFine` are saved
+through the normal confirmed settings write. `MaterialFinish` and
+`MaterialBackdrop` from 1.6.0 and earlier are kept in the file and no longer used,
+so an older version still finds them.
 
 ## Boundary and verification
 
-### Material layering in 1.4.3
+`LumenDeck.Material` references neither Core nor the hardware and settings code. It
+receives immutable snapshots and sends commands to `MainForm.Material.cs` and
+`MainForm.Desk.cs`, which resolve the stable display key and scan generation
+first. While the classic panel is hidden its labels wait, so a drag does not pay
+for them. The drawing runs only while something moves; a hidden or minimised window
+has no timer and draws nothing.
 
-Glass and Mica now have distinct authored surface recipes. The old nearly opaque
-card hid most of the native layer: the encoded-alpha coefficient through both
-foundation and card was 6.7–10.8% for Smoke and 5.2–7.0% for Frost. Glass now
-retains 14.3–19.4% and 9.0–14.0%, respectively. These are layer calculations,
-not measured light, native blur strength or a design-quality score.
+Try the real app with invented monitors. This uses no monitor, setting or hot key
+of the computer it runs on:
 
-Glass moves tint into the foundation for stable outer text and uses a lighter
-card overlay. Mica keeps a denser reading surface. A directional rim and short
-contact edge distinguish the content plane without a second blur or text shadow.
-Solid/compatibility/opaque-reference surfaces have fully opaque gradients;
-high contrast replaces authored surfaces and removes the decorative contact edge.
-Secondary text, accent and slider tracks have stronger contrast.
+```powershell
+dotnet run --project experiments/DeskRehearsal -c Release -- --desk three --state glare
+```
 
-Mica is an opaque, wallpaper-informed Windows material. Glass requests background
-Acrylic; its blur, tint and inactive appearance follow Windows policy. The menu
-and footer explain this distinction. Existing saved appearance choices are retained.
-See [Microsoft Mica guidance](https://learn.microsoft.com/en-us/windows/apps/design/style/mica),
-[Acrylic guidance](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)
-and the [DWM role/build contract](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type),
-reviewed 2026-10-16. Microsoft recommends selective Acrylic use; full-window Glass
-remains an explicit optional presentation, with Mica the default.
+Desks: `one`, `two`, `three`, `four`, `six`, `stacked`, `portrait`, `names`, `none`.
+States: `calm`, `glare`, `guess`, `silent`, `stubborn`, `slow`, `cannot`, `busy`.
+`--cables` checks what slow and silent monitors receive, and `--measure` reports
+frame rate, idle cost and memory.
 
-The [controlled bench](../experiments/MaterialBench/README.md) separates active
-foreground evidence from visible-only capture. One baseline active Smoke/Glass
-pair showed background response in the foundation and much less in the card.
-That run stopped on focus loss before a Solid control. The candidate's complete
-visible-only run recorded another foreground window and zero A/B response; it
-does **not** verify active Glass or establish the cause of that null response.
-The new contrast checks use extreme compositor colors in an encoded-alpha model;
-they are preflight, not rendered-pixel accessibility certification. Candidate
-foreground blur quality remains unverified.
-
-`LumenDeck.Material` references neither Core nor the hardware/settings assemblies.
-It receives immutable snapshots and sends commands to `MainForm.Material.cs` on
-the UI thread. A command resolves the current stable display key and scan
-generation; obsolete scan generations cannot write to replacement handles.
-Visible snapshots refresh every 250 ms without device I/O; hidden windows stop
-their timer. Both presentations share one controller and worker.
-
-AppTests exercises the actual WPF controls against synthetic transport and isolated
-settings: manual adjustments, Custom, exact-entry rejection, unavailable controls,
-appearance/draft persistence, stale generations, Night saver recovery, editor
-ownership, tray/reveal, switching presentations and pending/failed saves.
-The extracted-package startup probe loads WPF XAML/resources and material fallback
-without opening a real device controller or touching user settings.
-
-Run `powershell -File scripts/capture-material.ps1` from committed source to
-generate six window references, the theme menu, the preset editor and their
-[receipt](assets/material-reference.json). The material images are opaque WPF
-client renders; the editor is a WinForms control bitmap. Desktop blur is not
-captured. Actual
-foreground keyboard/pointer behavior, mixed-DPI movement, Narrator, real Windows
-contrast themes, compositor appearance and physical device restoration still need
-manual acceptance; automated fixture success does not establish those outcomes.
+AppTests drives the same window with synthetic transport and isolated settings.
+Narrator speech, a real contrast theme, movement between physical displays with
+different scaling, and physical monitors still need a person.

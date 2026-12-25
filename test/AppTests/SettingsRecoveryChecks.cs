@@ -27,7 +27,7 @@ internal static partial class Program
                 fixture.Form.ClientRectangle.Contains(new Rectangle(fixture.Form.PointToClient(attention.PointToScreen(Point.Empty)), attention.Size)),
                 "settings attention text and button remain fully reachable at minimum window size");
             typeof(MainForm).GetMethod("SetStatus", BindingFlags.Instance | BindingFlags.NonPublic)
-                .Invoke(fixture.Form, ["Unrelated monitor message", StatusKind.Info]);
+                .Invoke(fixture.Form, ["Unrelated monitor message"]);
             OpenPreferenceObservation(menu);
             Assert(SaveInfo(menu).Text.Contains("not confirmed") && writes == 1,
                 "unrelated status and reopening Settings cannot hide or retry a failed save");

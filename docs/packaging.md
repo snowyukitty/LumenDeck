@@ -8,7 +8,8 @@ creating its archive checksum. It never publishes a release or changes GitHub.
 
 The ZIP allowlist is exactly `LumenDeck.exe`, `lumendeck-cli.exe`, `LICENSE.txt`,
 `QUICKSTART.txt` and `SHA256SUMS.txt`, all at the root. Source directories, PDBs,
-local settings and generated MCP metadata do not enter the package. The manifest
+local settings and generated MCP metadata do not enter the package. `LICENSE.txt` also carries
+the licences of the three embedded fonts and of the .NET runtime inside both programs. The manifest
 records hashes of the four payload files. A separate `.zip.sha256` records the
 ZIP hash after successful verification. Failed packages are renamed `.zip.failed`
 and receive no release checksum. Hashes are integrity checks, not signatures.
@@ -95,20 +96,3 @@ loads inspected assemblies, and uses only PowerShell/.NET built-ins. Its scope
 is application compiler paths, not arbitrary secrets, other dependencies or
 nested embedded PDB compression. Full publication-content review remains needed.
 
-Use [the candidate-specific readiness checklist](release-readiness.md) to bind
-source/version/archive identity to these checks and track remaining acceptance.
-
-
-After recording a candidate, check its documentation identity against the archive:
-
-```powershell
-powershell -NoProfile -File scripts/Check-ReleaseRecord.ps1 -Archive <zip-path> -Gui <gui-exe-path> -Cli <cli-exe-path>
-```
-
-Use the two binaries under the same build's verified/files directory. The check
-hashes each supplied EXE against its actual ZIP entry before comparing its
-ProductVersion with the recorded source/build. It also verifies the ZIP digest
-and adjacent .zip.sha256 record. No executable is started and no extraction is
-performed. This complements package verification; it does not replace allowlist,
-startup, independent review or release acceptance. Keep candidate identity only
-in release-readiness.md to avoid multiple drifting receipts.

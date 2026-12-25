@@ -22,6 +22,21 @@ internal sealed class DdcWorker : IDisposable
             return new Observation(value, value, ObservationKind.Observed);
         }
     }
+
+    /// <summary>
+    /// The brightness this display can be trusted to have, and so the one to give back after a dimming: what was
+    /// asked while that is under way or done, and what it last reported once a request failed. Null when neither is known.
+    /// </summary>
+    internal int? Trusted(Monitor monitor)
+    {
+        if (monitor is not { SupportsBrightness: true }) return null;
+        var seen = Observe(monitor, Feature.Brightness);
+        // A laptop panel accepted an unconfirmed value and is only read back later. Any other display never got it.
+        bool stands = seen.Kind is ObservationKind.Pending or ObservationKind.Confirmed or ObservationKind.Observed ||
+            seen.Kind == ObservationKind.Unconfirmed && monitor.IsInternalPanel;
+        return stands ? monitor.Brightness : seen.LastObserved;
+    }
+
     private readonly record struct Target(Monitor Mon, Feature What, byte Code);
     private sealed record Request(int Value);
     private readonly object _gate = new();
@@ -33,6 +48,7 @@ internal sealed class DdcWorker : IDisposable
     private readonly int _settleMs;
     private volatile bool _running = true;
     private int _active;
+    private Monitor _serving;
     internal const int VerifyAttempts = 3;
     internal const int VerifySettleMilliseconds = 80;
 
@@ -82,6 +98,17 @@ internal sealed class DdcWorker : IDisposable
         }
     }
 
+    /// <summary>
+    /// The other display this request is still waiting behind, or null. One writer serves every
+    /// display in turn, so a healthy one can wait for a slow one; that is a queue, not silence.
+    /// Reporting only: nothing here changes what is sent, or when.
+    /// </summary>
+    internal Monitor WaitingBehind(Monitor monitor, Feature feature)
+    {
+        lock (_gate)
+            return _serving != null && _serving != monitor && _pending.ContainsKey(new Target(monitor, feature, 0)) ? _serving : null;
+    }
+
     /// <summary>No pending or active I/O/model finalization; observer delivery is excluded.</summary>
     public bool Idle
     {
@@ -120,6 +147,7 @@ internal sealed class DdcWorker : IDisposable
                             if (!_running) return;
                             if (!_pending.Remove(target, out request)) continue;
                             _active++;
+                            _serving = target.Mon;
                         }
                         try { failed = Process(target, request); }
                         finally
@@ -127,6 +155,7 @@ internal sealed class DdcWorker : IDisposable
                             lock (_gate)
                             {
                                 _active--;
+                                _serving = null;
                                 if (_current.TryGetValue(target, out var current) && ReferenceEquals(current, request))
                                     _current.Remove(target);
                             }

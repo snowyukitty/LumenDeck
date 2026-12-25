@@ -21,7 +21,7 @@ internal static class Presets
     /// </summary>
     public static readonly Level[] Levels =
     {
-        // Product starting points, not clinical thresholds. See docs/comfort-research.md.
+        // Product starting points, not clinical thresholds.
         new("Day",     160, 6500, "Lit room · neutral colour"),
         new("Evening", 100, 5000, "Softer room light · gentle warmth"),
         new("Night",    60, 4000, "Dim room · lower light and warmer colour"),

@@ -16,6 +16,13 @@ internal sealed class MainFormHost
     public required Action<IWin32Window, string> ShowProfileReadError { get; init; }
     public bool ShowTrayIcon { get; init; } = true;
     public bool EnableMaterialInterface { get; init; }
+    public Func<string, int, IComfortHardware> CreateComfortHardware { get; init; } =
+        (key, kelvin) => new NativeComfortHardware(key, kelvin);
+    public Func<string, ComfortSession, ComfortProfile, Func<ComfortProfile, Task<bool>>,
+        Func<ComfortProfile, Task<bool>>, ComfortForm> CreateComfortEditor { get; init; } =
+        (name, session, saved, remember, applied) => new ComfortForm(name, session, saved, remember, applied);
+    /// <summary>Asks one monitor which further controls it has. Slow, and only on demand.</summary>
+    public Action<Monitor> LoadFeatures { get; init; } = MonitorService.LoadFeatures;
     public Func<Func<SettingsSaveResult>, SettingsSaveResult> WriteSettings { get; init; } = write => write();
     public Func<IntPtr, int, uint, uint, bool> RegisterHotKey { get; init; } = Native.RegisterHotKey;
     public Func<IntPtr, int, bool> UnregisterHotKey { get; init; } = Native.UnregisterHotKey;

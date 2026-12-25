@@ -88,7 +88,8 @@ save does not promise unchanged disk bytes or power-loss durability.
 Timer/work-display updates during a save coalesce into one fresh snapshot after
 UI completion. Source protection and failure guidance remain in the shared writer.
 Every managed FormClosing request is canceled while a settings/profile save is
-pending, keeping cleanup/final capture after completion; use Exit again once it
+pending, keeping cleanup/final capture after completion. After a routine checkpoint
+the exit follows by itself; after a preference or profile save use Exit again once it
 settles. This is not a guarantee against OS-forced termination. Blackout, final
 exit and gamma-baseline checkpoints still have synchronous work, so the app is
 not entirely free of storage stalls. See [settings storage](settings-storage.md).

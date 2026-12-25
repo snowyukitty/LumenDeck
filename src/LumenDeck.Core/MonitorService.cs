@@ -134,6 +134,17 @@ internal sealed class Monitor : IDisposable
     /// </summary>
     public string DisplayName => AnonymousName ?? FriendlyName;
 
+    /// <summary>
+    /// The name for a person to read. A display that gives no name of its own is known here only as
+    /// \\.\DISPLAY1, and that becomes "Screen 1". The command line, saved settings and every comparison
+    /// keep <see cref="DisplayName"/>.
+    /// </summary>
+    public string ShownName => Plain(DisplayName);
+
+    /// <summary>Say "Screen 1" for \\.\DISPLAY1 anywhere in a text, or the same in another language.</summary>
+    public static string Plain(string text, string screen = "Screen {0}") => string.IsNullOrEmpty(text) ? text
+        : System.Text.RegularExpressions.Regex.Replace(text, @"\\\\\.\\DISPLAY(\d+)", m => string.Format(screen, m.Groups[1].Value), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>Assigned by MonitorService when anonymising is on; null otherwise.</summary>
     public string AnonymousName;
 
@@ -405,8 +416,8 @@ internal static class MonitorService
     /// <summary>
     /// Tie a display device to a WMI brightness instance.
     ///
-    /// The WMI InstanceName looks like `DISPLAY\LGD0578\4&amp;2f0e5f5b&amp;0&amp;UID8388688_0`
-    /// and EnumDisplayDevices gives `\\?\DISPLAY#LGD0578#4&amp;2f0e5f5b&amp;0&amp;UID8388688#{guid}`.
+    /// The WMI InstanceName looks like `DISPLAY\VVVMMMM\4&amp;1a2b3c4d&amp;0&amp;UID4353_0`
+    /// and EnumDisplayDevices gives `\\?\DISPLAY#VVVMMMM#4&amp;1a2b3c4d&amp;0&amp;UID4353#{guid}`.
     /// Same device path, different separators - so this is an identity match,
     /// not a guess about which monitor "looks internal".
     /// </summary>

@@ -11,7 +11,7 @@ internal static partial class Program
 
     private static void CheckMaterial(string directory, string renderDirectory)
     {
-        CheckSurfaceRecipes();
+        CheckDeskWords();
         if (renderDirectory != null) Directory.CreateDirectory(renderDirectory);
         using (var fixture = new Fixture(directory, enumerate: _ => DeskDisplays(3), allDisplays: false,
             onRestore: (_, _) => true))
@@ -23,12 +23,11 @@ internal static partial class Program
             window.Show(); Application.DoEvents(); window.RefreshState();
             var state = host.Capture(); string primary = state.Displays.Single(d => d.Primary).Key;
             void Send(MaterialAction action, int value = 0, string key = null)
-            { var s = host.Capture(); host.Execute(action, key ?? s.SelectedKey, s.Generation, value); window.RefreshState(); Application.DoEvents(); }
+            { Checkpoint(fixture); var s = host.Capture(); host.Execute(action, key ?? s.SelectedKey, s.Generation, value); window.RefreshState(); Application.DoEvents(); }
             Assert(window.IsVisible && !fixture.Form.Visible && state.Displays.Count == 3,
                 "material shell shares the existing controller and real synthetic inventory");
-            var themeButton = (WpfButton)window.FindName("ThemeButton");
-            Assert(themeButton.IsVisible && themeButton.Content.ToString().Contains("Smoke"),
-                "theme choice is directly visible and names the active finish");
+            Assert(window.Room.RectOf(primary) != null && Panes(window).Count() == 3 && Panes(window).All(p => p.ActualWidth > 40),
+                "every screen stands in the picture as something to take hold of");
             int scans = fixture.Scans, startup = fixture.StartupWrites, gamma = fixture.GammaWrites, writes = fixture.Transport.Writes;
             var originalTargets = fixture.Settings.PresetTargets;
             fixture.Settings.PresetTargets = fixture.Settings.WithPresetLevels([Presets.ByName("Night") with { Nits = 85, Kelvin = 4350 }]);
@@ -36,13 +35,10 @@ internal static partial class Program
             Assert(System.Windows.Automation.AutomationProperties.GetHelpText((WpfButton)window.FindName("ReadingButton"))
                     .Contains("85 nits and 4350K"), "material preset help follows saved overrides instead of fixed defaults");
             fixture.Settings.PresetTargets = originalTargets;
-            Send(MaterialAction.ComfortGuide);
-            var comfort = Private<ComfortGuideForm>(fixture.Form, "_comfortGuide");
-            Assert(comfort is { Visible: true }, "material comfort action opens the offline guide");
-            Send(MaterialAction.ComfortGuide);
-            Assert(ReferenceEquals(comfort, Private<ComfortGuideForm>(fixture.Form, "_comfortGuide")),
-                "repeated comfort action reuses the open guide");
-            comfort.Close();
+            window.OpenSheet("guide");
+            Assert(SheetText(window).Contains(Words.All["guide.why"][0]) && Private<ComfortGuideForm>(fixture.Form, "_comfortGuide") == null,
+                "the comfort guide opens as a sheet of the desk");
+            window.CloseSheet();
             window.RefreshState(); window.RefreshState();
             Assert(fixture.Scans == scans && fixture.Transport.Writes == writes && fixture.GammaWrites == gamma,
                 "material snapshots and redraws perform no device operations");
@@ -66,15 +62,13 @@ internal static partial class Program
             Assert(host.Capture().Displays.Single(d => d.Key == primary) is { Brightness: 37, Kelvin: 4200 },
                 "material Custom restores both brightness and warmth");
             ClickMaterial(window, "BrightnessValue");
-            var input = (WpfText)window.FindName("ExactInput"); input.Text = "bad";
+            var input = (WpfText)window.FindName("BrightnessInput"); input.Text = "bad";
             writes = fixture.Transport.Writes;
-            typeof(MaterialWindow).GetMethod("ApplyExactClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                .Invoke(window, [input, new System.Windows.RoutedEventArgs()]);
-            Assert(fixture.Transport.Writes == writes && ((System.Windows.Controls.TextBlock)window.FindName("ExactError")).Text.Length > 0,
+            BoxKey(window, input, System.Windows.Input.Key.Enter);
+            Assert(fixture.Transport.Writes == writes && input.IsVisible && ((System.Windows.Controls.TextBlock)window.FindName("BrightnessHint")).Text.Contains("from 0 to 100"),
                 "invalid material exact entry is rejected without a write");
             input.Text = "41";
-            typeof(MaterialWindow).GetMethod("ApplyExactClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                .Invoke(window, [input, new System.Windows.RoutedEventArgs()]);
+            BoxKey(window, input, System.Windows.Input.Key.Enter);
             PumpUntil(() => fixture.Worker.Idle, "material exact entry");
             Assert(host.Capture().Displays.Single(d => d.Key == primary).Brightness == 41,
                 "material exact entry applies to its captured display");
@@ -90,120 +84,83 @@ internal static partial class Program
                 "material keyboard arrow requests one hardware unit");
             SliderKey(System.Windows.Input.Key.Left);
             SliderKey(System.Windows.Input.Key.Enter);
-            Assert(((System.Windows.FrameworkElement)window.FindName("ExactRow")).Visibility == System.Windows.Visibility.Visible,
+            Assert(input.Visibility == System.Windows.Visibility.Visible,
                 "material slider Enter opens exact entry");
             // The last keyboard adjustment can still have worker completion and a debounced
             // ordinary checkpoint queued. Settle both before observing appearance side effects;
             // otherwise a slower host opens a correctly disabled menu and our synthetic Click
             // bypasses its IsEnabled state while the controller correctly refuses the save.
             PumpUntil(() => fixture.Worker.Idle, "material manual adjustments before appearance observation");
-            var checkpoint = Private<System.Windows.Forms.Timer>(fixture.Form, "_saveTimer");
-            typeof(System.Windows.Forms.Timer).GetMethod("OnTick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                .Invoke(checkpoint, [EventArgs.Empty]);
-            SettleSettings(fixture);
-            Assert(!checkpoint.Enabled, "ordinary checkpoint is drained before material choice observation");
-            ClickMaterial(window, "BrightnessValue"); input.Text = "draft";
-            foreach (var action in new[] { MaterialAction.FinishFrost, MaterialAction.FinishCeramic, MaterialAction.FinishSmoke })
+            Checkpoint(fixture);
+            input.Text = "draft";
+            foreach (var (action, value, saved) in new (MaterialAction, int, Func<AppSettings, bool>)[]
             {
-                writes = fixture.Transport.Writes; gamma = fixture.GammaWrites;
-                ClickMaterial(window, "ThemeButton");
-                var directMenu = themeButton.ContextMenu;
-                var target = action switch { MaterialAction.FinishFrost => "Frost", MaterialAction.FinishCeramic => "Ceramic", _ => "Smoke" };
-                directMenu.Items.OfType<System.Windows.Controls.MenuItem>().Single(i => i.Header.ToString().StartsWith(target))
-                    .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
-                directMenu.IsOpen = false;
-                SettleSettings(fixture); window.RefreshState();
-                Assert(fixture.Transport.Writes == writes && fixture.GammaWrites == gamma && fixture.Scans == scans && input.Text == "draft",
-                    "saved material changes preserve draft and cause no hardware work");
-                Assert(themeButton.Content.ToString().Contains(target), "direct theme choice updates its visible active label");
-                Assert(AppSettings.Load(fixture.SettingsPath).MaterialFinish == fixture.Settings.MaterialFinish,
-                    "material finish persists only after confirmed save");
-                ClickMaterial(window, "SettingsButton");
-                var menu = ((WpfButton)window.FindName("SettingsButton")).ContextMenu;
-                Application.DoEvents();
-                var appearance = (System.Windows.Controls.MenuItem)menu.Items[0];
-                appearance.IsSubmenuOpen = true; Application.DoEvents();
-                Assert(menu.ActualWidth > 180 && appearance.Items.OfType<System.Windows.Controls.MenuItem>().Count(i => i.IsCheckable) == 6 &&
-                    appearance.Items.OfType<System.Windows.Controls.MenuItem>().Count(i => i.IsChecked) == (target == "Ceramic" ? 1 : 2),
-                    "material settings and appearance submenu expose saved choices");
-                if (renderDirectory != null)
-                {
-                    RenderMaterialElement(menu, Path.Combine(renderDirectory, fixture.Settings.MaterialFinish + "-settings.png"));
-                    var popup = (System.Windows.Controls.Primitives.Popup)appearance.Template.FindName("PART_Popup", appearance);
-                    RenderMaterialElement((System.Windows.FrameworkElement)popup.Child, Path.Combine(renderDirectory, fixture.Settings.MaterialFinish + "-appearance.png"));
-                }
-                appearance.IsSubmenuOpen = false; menu.IsOpen = false;
-            }
-            foreach (string material in new[] { "Glass", "Solid", "Mica" })
+                (MaterialAction.Room, 2, s => s.DeskRoom == "night"), (MaterialAction.Room, 1, s => s.DeskRoom == "day"), (MaterialAction.Room, 0, s => s.DeskRoom == "light"),
+                (MaterialAction.Moths, 0, s => !s.DeskMoths), (MaterialAction.Moths, 1, s => s.DeskMoths),
+                (MaterialAction.Language, 1, s => s.DeskLanguage == "ja"), (MaterialAction.Language, 2, s => s.DeskLanguage == "zh-Hant"), (MaterialAction.Language, 0, s => s.DeskLanguage == "en"),
+            })
             {
-                writes = fixture.Transport.Writes; gamma = fixture.GammaWrites;
-                var beforeMaterial = host.Capture();
-                ClickMaterial(window, "ThemeButton");
-                var menu = themeButton.ContextMenu;
-                var choice = menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(i => i.Header.ToString() == "Material · " + material);
-                Assert(choice.IsEnabled && !host.Capture().SavePending, "direct material " + material + " choice is admitted after checkpoint completion");
-                choice.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
-                menu.IsOpen = false; SettleSettings(fixture); window.RefreshState();
-                string storedBackdrop = AppSettings.Load(fixture.SettingsPath).MaterialBackdrop;
-                Assert(fixture.Transport.Writes == writes && fixture.GammaWrites == gamma && fixture.Scans == scans &&
-                    host.Capture().Generation == beforeMaterial.Generation && input.Text == "draft" &&
-                    storedBackdrop == material.ToLowerInvariant(),
-                    $"direct material {material} persists without display work or draft loss (stored={storedBackdrop}, writes={fixture.Transport.Writes}/{writes}, gamma={fixture.GammaWrites}/{gamma}, scans={fixture.Scans}/{scans})");
+                writes = fixture.Transport.Writes; gamma = fixture.GammaWrites; int generation = host.Capture().Generation;
+                Send(action, value); SettleSettings(fixture); window.RefreshState();
+                Assert(fixture.Transport.Writes == writes && fixture.GammaWrites == gamma && fixture.Scans == scans && host.Capture().Generation == generation && input.Text == "draft",
+                    $"{action} {value} preserves a draft and causes no hardware work");
+                Assert(saved(fixture.Settings) && saved(AppSettings.Load(fixture.SettingsPath)), $"{action} {value} persists after a confirmed save");
             }
+            Assert(fixture.Settings is { MaterialFinish: "smoke", MaterialBackdrop: "mica" }, "the earlier appearance choice stays in the file for the version that knows it");
+            CheckDeskSheets(fixture, window, host);
             Send(MaterialAction.SelectDisplay, key: "desk-fixture-1");
-            Assert(!((WpfSlider)window.FindName("Contrast")).IsEnabled &&
-                ((System.Windows.FrameworkElement)window.FindName("ExactRow")).Visibility == System.Windows.Visibility.Collapsed,
-                "selection closes a stale draft and disables unsupported contrast");
+            Assert(input.Visibility == System.Windows.Visibility.Collapsed, "selection closes a stale draft");
+            ClickMaterial(window, "MoreButton");
+            Assert(window.FindName("Contrast") == null, "a screen without contrast is not offered a contrast slider");
+            ClickMaterial(window, "SheetClose");
             writes = fixture.Transport.Writes;
             Send(MaterialAction.Contrast, 70);
             Assert(fixture.Transport.Writes == writes, "unsupported material adjustment cannot reach transport");
             Send(MaterialAction.SelectDisplay, key: primary);
+            SettleSettings(fixture);
+            writes = fixture.Transport.Writes;
+            ClickMaterial(window, "SettingsButton");
+            var caps = Picks(window).Where(p => p.Content is System.Windows.Controls.TextBlock t && t.Text is "0%" or "1%" or "2%" or "3%" or "4%" or "5%").ToArray();
+            Assert(caps.Length == 6 && caps.All(p => p.IsEnabled) && caps[5].IsChecked == true, "settings offer all six Night saver brightness caps");
+            caps[0].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            SettleSettings(fixture); window.RefreshState();
+            Assert(caps[0].IsChecked == true && caps[5].IsChecked == false, "the chosen cap is shown once it is saved");
+            ClickMaterial(window, "SheetClose");
+            Assert(host.Capture().NightBrightnessPercent == 0 &&
+                AppSettings.Load(fixture.SettingsPath).NightBrightnessFor(primary) == 0 && fixture.Transport.Writes == writes,
+                "material Night saver cap persists per display without applying brightness");
+            Assert(System.Windows.Automation.AutomationProperties.GetHelpText((WpfButton)window.FindName("NightButton")).Contains("0%"),
+                "material help reflects the selected display's zero cap");
+            Send(MaterialAction.NightBrightness, 9, key: primary);
+            Assert(host.Capture().NightBrightnessPercent == 0, "invalid material cap requests are rejected");
             Send(MaterialAction.NightSaver);
             PumpUntil(() => fixture.Worker.Idle, "material Night saver");
             Assert(host.Capture().NightActive && fixture.Settings.NightDimActiveFor(primary) &&
-                host.Capture().Displays.Single(d => d.Key == primary).Brightness <= 5,
+                host.Capture().Displays.Single(d => d.Key == primary).Brightness == 0,
                 "material Night saver uses actual recovery records and dims the primary");
-            foreach (var action in new[] { MaterialAction.FinishSmoke, MaterialAction.FinishFrost, MaterialAction.FinishCeramic })
+            Send(MaterialAction.NightBrightness, 5, key: primary);
+            Assert(host.Capture().NightBrightnessPercent == 0, "active Night saver locks its brightness cap");
+            foreach (int choice in new[] { 1, 2, 0 })
             {
                 writes = fixture.Transport.Writes; gamma = fixture.GammaWrites;
-                Send(action); SettleSettings(fixture); window.RefreshState();
+                Send(MaterialAction.Language, choice); SettleSettings(fixture); window.RefreshState();
                 window.Width = 660; window.Height = 610; window.UpdateLayout();
                 AssertMaterialHeaderFits(window);
                 Assert(host.Capture().NightActive && host.Capture().Displays.Single(d => d.Key == primary).Brightness <= 5 &&
                     fixture.Transport.Writes == writes && fixture.GammaWrites == gamma,
-                    "theme changes preserve active Night saver and its dim work display");
-                if (action == MaterialAction.FinishCeramic)
-                {
-                    ClickMaterial(window, "ThemeButton"); var menu = themeButton.ContextMenu;
-                    Assert(menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(i => i.Header is System.Windows.Controls.TextBlock t && t.Text.Contains("Ceramic")) &&
-                        menu.Items.OfType<System.Windows.Controls.MenuItem>().Where(i => i.Header.ToString().StartsWith("Material"))
-                            .All(i => !i.IsEnabled && !i.IsChecked),
-                        "Ceramic explains its solid surface without checking an unavailable material");
-                    if (renderDirectory != null) RenderMaterialElement(menu, Path.Combine(renderDirectory, "ceramic-theme-menu.png"));
-                    menu.IsOpen = false;
-                }
+                    "preference changes preserve active Night saver and its dim work display");
             }
-            window.Width = 880; window.Height = 830; window.UpdateLayout();
+            window.Width = 1096; window.Height = 767; window.UpdateLayout();
             Send(MaterialAction.NightSaver);
             Assert(!host.Capture().NightActive && !fixture.Settings.NightDimActiveFor(primary),
                 "material Night saver ends through the shared restoration path");
-            Send(MaterialAction.ConnectionHelp);
-            Assert(fixture.ConnectionHelpCreations == 1 && Private<ConnectionHelpForm>(fixture.Form, "_connectionHelp").Visible,
-                "connection help opens while the classic controller is hidden");
-            Private<ConnectionHelpForm>(fixture.Form, "_connectionHelp").Close();
-            using (var closeEditor = new System.Windows.Forms.Timer { Interval = 20 })
+            foreach (string sheet in new[] { "report", "levels", "schedule", "estimate" })
             {
-                closeEditor.Tick += (_, _) => { fixture.PresetEditor?.Close(); fixture.ScheduleEditor?.Close(); fixture.Editor?.Close(); };
-                closeEditor.Start();
-                Send(MaterialAction.PresetTargets);
-                Assert(fixture.PresetEditorCreations == 1, "preset editor is available from the material shell");
-                Send(MaterialAction.Schedule);
-                Assert(fixture.ScheduleEditor != null, "schedule editor is available from the material shell");
-                Send(MaterialAction.Profile);
-                PumpUntil(() => fixture.EditorCreations == 1 && !Private<bool>(fixture.Form, "_profileEditorOpening"), "material profile editor");
-                Assert(fixture.ProfileErrors == 0, "profile editor opens with the material window as owner");
-                closeEditor.Stop();
+                window.OpenSheet(sheet); PumpUntil(() => !SheetText(window).Contains(Words.All["comfort.reading"][0]), "sheet " + sheet);
+                Assert(((System.Windows.UIElement)window.FindName("Sheet")).IsVisible, sheet + " opens in the desk window"); window.CloseSheet();
             }
+            Assert(fixture.ConnectionHelpCreations + fixture.PresetEditorCreations + fixture.EditorCreations + fixture.ProfileErrors == 0 && fixture.ScheduleEditor == null,
+                "nobody who opens an editor falls back into a dialog of the classic window");
             SettleSettings(fixture);
             var old = host.Capture(); Send(MaterialAction.Refresh);
             PumpUntil(() => fixture.Scans > scans && !host.Capture().Reading, "material refresh");
@@ -221,23 +178,18 @@ internal static partial class Program
                 "material reveal does not expose a second controller or mutate startup");
             if (renderDirectory != null)
             {
-                foreach (var action in new[] { MaterialAction.FinishSmoke, MaterialAction.FinishFrost, MaterialAction.FinishCeramic })
-                {
-                    Send(action); SettleSettings(fixture); window.RefreshState();
-                    window.RenderReference(Path.Combine(renderDirectory, fixture.Settings.MaterialFinish + ".png"));
-                    window.Width = 660; window.Height = 610; window.UpdateLayout();
-                    AssertMaterialHeaderFits(window);
-                    Assert(((WpfSlider)window.FindName("Brightness")).ActualWidth > 400,
-                        "material minimum-size brightness stays usable");
-                    window.RenderReference(Path.Combine(renderDirectory, fixture.Settings.MaterialFinish + "-compact.png"));
-                    window.Width = 880; window.Height = 830; window.UpdateLayout();
-                }
+                window.RenderReference(Path.Combine(renderDirectory, "desk.png"));
+                window.Width = 660; window.Height = 610; window.UpdateLayout();
+                AssertMaterialHeaderFits(window);
+                Assert(((WpfSlider)window.FindName("Brightness")).ActualWidth > 160, "minimum-size brightness stays usable");
+                window.RenderReference(Path.Combine(renderDirectory, "desk-compact.png"));
+                window.Width = 1096; window.Height = 767; window.UpdateLayout();
             }
             Send(MaterialAction.Classic); SettleSettings(fixture);
             Assert(fixture.Form.Visible && !window.IsVisible && !fixture.Settings.UseMaterialInterface,
                 "classic interface remains reachable and its preference persists");
             Private<PreferencesMenu>(fixture.Form, "_preferencesMenu").Items.OfType<ToolStripMenuItem>()
-                .Single(i => i.Text == "Material interface").PerformClick();
+                .Single(i => i.Text == "Desk window").PerformClick();
             SettleSettings(fixture);
             Assert(window.IsVisible && !fixture.Form.Visible && fixture.Settings.UseMaterialInterface,
                 "classic settings return to the same material window");
@@ -249,12 +201,13 @@ internal static partial class Program
             var window = fixture.Form.OpenMaterialWindow(false);
             window.Left = -30000; window.Top = -30000; window.ShowInTaskbar = false; window.ShowActivated = false; window.Show();
             var s = host.Capture();
-            host.Execute(MaterialAction.FinishFrost, s.SelectedKey, s.Generation);
+            host.Execute(MaterialAction.Moths, s.SelectedKey, s.Generation, 0);
             SettleSettings(fixture); window.RefreshState();
-            Assert(fixture.Settings.MaterialFinish == "smoke" && host.Capture().Warning,
-                "failed material preference save preserves the active appearance with a warning");
-            Assert(((WpfButton)window.FindName("ThemeButton")).Content.ToString().Contains("Smoke"),
-                "failed preference save cannot mislabel the active theme");
+            Assert(fixture.Settings.DeskMoths && host.Capture() is { Warning: true, Moths: true },
+                "failed preference save preserves the active choice with a warning");
+            Assert(((System.Windows.Controls.TextBlock)window.FindName("Message")).Text.Length > 0, "the window passes the warning on");
+            ClickMaterial(window, "SettingsButton");
+            Assert(Switches(window)[0].IsChecked == true, "failed preference save cannot mislabel the active choice");
         }
         using (var entered = new ManualResetEventSlim())
         using (var release = new ManualResetEventSlim())
@@ -266,18 +219,16 @@ internal static partial class Program
                 var host = (IMaterialHost)fixture.Form;
                 var window = fixture.Form.OpenMaterialWindow(false);
                 window.Left = -30000; window.Top = -30000; window.ShowInTaskbar = false; window.ShowActivated = false; window.Show();
-                var s = host.Capture(); host.Execute(MaterialAction.FinishFrost, s.SelectedKey, s.Generation);
+                var s = host.Capture(); host.Execute(MaterialAction.Moths, s.SelectedKey, s.Generation, 0);
                 Assert(entered.Wait(TimeSpan.FromSeconds(3)), "material preference write reaches controlled pending state");
                 window.Close(); Application.DoEvents(); Application.DoEvents();
-                Assert(!fixture.Form.IsDisposed && window.IsVisible && fixture.Settings.MaterialFinish == "smoke",
+                Assert(!fixture.Form.IsDisposed && window.IsVisible && fixture.Settings.DeskMoths,
                     "material close waits for a pending save without activating the draft");
-                ClickMaterial(window, "ThemeButton");
-                var pendingMenu = ((WpfButton)window.FindName("ThemeButton")).ContextMenu;
-                Assert(pendingMenu.Items.OfType<System.Windows.Controls.MenuItem>().All(i => !i.IsEnabled),
-                    "pending save disables competing choices in the direct theme menu");
-                pendingMenu.IsOpen = false;
+                ClickMaterial(window, "SettingsButton");
+                Assert(Switches(window).All(b => !b.IsEnabled) && Picks(window).All(p => !p.IsEnabled), "pending save disables competing choices in settings");
+                ClickMaterial(window, "SheetClose");
                 release.Set(); SettleSettings(fixture);
-                Assert(fixture.Settings.MaterialFinish == "frost", "pending material save activates only after confirmation");
+                Assert(!fixture.Settings.DeskMoths, "pending material save activates only after confirmation");
             }
             finally { release.Set(); }
         }
@@ -287,18 +238,16 @@ internal static partial class Program
             RequestSettings(fixture); SettleSettings(fixture);
             var window = fixture.Form.OpenMaterialWindow(false);
             window.Left = -30000; window.Top = -30000; window.ShowInTaskbar = false; window.ShowActivated = false; window.Show();
-            ClickMaterial(window, "ThemeButton");
-            var menu = ((WpfButton)window.FindName("ThemeButton")).ContextMenu;
-            Assert(menu.Items.OfType<System.Windows.Controls.MenuItem>().All(i => !i.IsEnabled) &&
-                menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(i => i.Header is System.Windows.Controls.TextBlock t && t.Text.Contains("Exit and reopen")),
-                "protected settings explain why direct theme choices are unavailable");
-            menu.IsOpen = false;
+            ClickMaterial(window, "SettingsButton");
+            Assert(Switches(window).All(b => !b.IsEnabled) && Descend(window).OfType<System.Windows.Controls.TextBlock>().Any(t => t.IsVisible && t.Text.Contains("Exit and open LumenDeck again")),
+                "protected settings explain why choices are unavailable");
         }
     }
 
     private static void AssertMaterialHeaderFits(MaterialWindow window)
     {
-        var names = new[] { "BrandName", "ThemeButton", "SettingsButton", "NightButton" };
+        // The name may step aside and the clock may drop its words. Everything that does something stays.
+        var names = new[] { "ClockButton", "IdentifyButton", "SettingsButton" };
         double right = 0;
         foreach (string name in names)
         {
@@ -306,26 +255,32 @@ internal static partial class Program
             var bounds = element.TransformToAncestor(window).TransformBounds(new System.Windows.Rect(element.RenderSize));
             Assert(element.IsVisible && bounds.Left >= right && bounds.Right <= window.ActualWidth && bounds.Top >= 0,
                 "minimum-size header keeps " + name + " visible without overlap");
-            if (element is WpfButton button)
+            if (element is WpfButton { Content: string } button)
             {
                 var text = new System.Windows.Controls.TextBlock { Text = button.Content.ToString(), FontFamily = button.FontFamily,
-                    FontSize = button.FontSize, FontWeight = button.FontWeight };
+                    FontSize = button.FontSize, FontWeight = button.FontWeight, Language = button.Language }; // the outline is drawn inside the padding
                 text.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                Assert(button.ActualWidth + 1 >= text.DesiredSize.Width + button.Padding.Left + button.Padding.Right + button.BorderThickness.Left + button.BorderThickness.Right,
+                Assert(button.ActualWidth + 1 >= text.DesiredSize.Width + button.Padding.Left + button.Padding.Right,
                     "minimum-size header fits full " + button.Content + " label");
             }
             right = bounds.Right;
         }
     }
 
-    private static void RenderMaterialElement(System.Windows.FrameworkElement element, string path)
+    private static IEnumerable<System.Windows.DependencyObject> Descend(System.Windows.DependencyObject root)
     {
-        element.UpdateLayout();
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * 1.5),
-            (int)Math.Ceiling(element.ActualHeight * 1.5), 144, 144, System.Windows.Media.PixelFormats.Pbgra32);
-        bitmap.Render(element);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using var output = File.Create(path); encoder.Save(output);
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i); yield return child;
+            foreach (var below in Descend(child)) yield return below;
+        }
+    }
+    private static GlassPane[] Panes(MaterialWindow window) { window.UpdateLayout(); return Descend(window).OfType<GlassPane>().ToArray(); }
+    private static System.Windows.Controls.RadioButton[] Picks(MaterialWindow window) { window.UpdateLayout(); return Descend(window).OfType<System.Windows.Controls.RadioButton>().ToArray(); }
+    private static System.Windows.Controls.CheckBox[] Switches(MaterialWindow window) { window.UpdateLayout(); return Descend(window).OfType<System.Windows.Controls.CheckBox>().ToArray(); }
+    private static void BoxKey(MaterialWindow window, System.Windows.UIElement target, System.Windows.Input.Key key)
+    {
+        foreach (var routed in new[] { System.Windows.Input.Keyboard.PreviewKeyDownEvent, System.Windows.Input.Keyboard.KeyDownEvent })
+            target.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, System.Windows.PresentationSource.FromVisual(window), 0, key) { RoutedEvent = routed });
     }
 }

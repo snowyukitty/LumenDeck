@@ -34,6 +34,8 @@ internal sealed class AppSettings
 
     /// <summary>Use isolated storage in tests without touching the user's settings.</summary>
     internal AppSettings(string storagePath) => _storagePath = storagePath;
+    [JsonIgnore]
+    internal string PathOnDisk => _storagePath ?? FilePath;
     public sealed class MonitorSetting
     {
         [JsonExtensionData]
@@ -56,6 +58,12 @@ internal sealed class AppSettings
         public double? CustomBrightnessPercent { get; set; }
         public double? CustomContrastPercent { get; set; }
         public int? CustomKelvin { get; set; }
+
+        /// <summary>Optional Night saver cap, 0-5% of this display's hardware range.</summary>
+        public int? NightBrightnessPercent { get; set; }
+
+        /// <summary>The owner likes this screen brighter than the rest; the window stops mentioning it.</summary>
+        public bool BrightIsFine { get; set; }
 
         /// <summary>Optional global shortcut for reversible per-screen blanking.</summary>
         public string ScreenBlankHotkey { get; set; } = "";
@@ -98,6 +106,9 @@ internal sealed class AppSettings
     }
 
     public List<MonitorSetting> Monitors { get; set; } = new();
+
+    /// <summary>Explicitly approved per-display references, separate from moving Custom sliders.</summary>
+    public List<ComfortProfile> ComfortProfiles { get; set; } = new();
 
     /// <summary>
     /// A person's own Day / Evening / Night target. Only presets that differ
@@ -262,8 +273,30 @@ internal sealed class AppSettings
     /// <summary>Application palette only; never a monitor adjustment.</summary>
     public string ThemeId { get; set; } = "amber";
     public bool UseMaterialInterface { get; set; } = true;
+    /// <summary>Appearance of the window before the desk picture. Kept so an earlier version finds its own choice again.</summary>
     public string MaterialFinish { get; set; } = "smoke";
     public string MaterialBackdrop { get; set; } = "mica";
+    /// <summary>Which room the window paints: "light" follows the desk, or always "day" or "night".</summary>
+    public string DeskRoom { get; set; } = "light";
+    /// <summary>Some people cannot stand moths. The window still says which screen stands out.</summary>
+    public bool DeskMoths { get; set; } = true;
+    /// <summary>As written in the file. Absent until something was chosen, so the command line cannot decide it by saving.</summary>
+    [JsonPropertyName("DeskLanguage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string SavedDeskLanguage { get; set; }
+    /// <summary>Language of the desk window: "en", "ja" or "zh-Hant".</summary>
+    [JsonIgnore]
+    public string DeskLanguage { get => SavedDeskLanguage ?? "en"; set => SavedDeskLanguage = value; }
+    /// <summary>
+    /// Until a language was ever written down, the window speaks the one Windows does. A choice, also
+    /// the choice of English, is never replaced. Simplified Chinese Windows gets English: there is no such text here.
+    /// </summary>
+    internal void FollowWindowsLanguage(string windows)
+    {
+        if (SavedDeskLanguage != null) return;
+        string[] parts = (windows ?? "").Split('-');
+        if (parts[0] == "ja") SavedDeskLanguage = "ja";
+        else if (parts[0] == "zh" && parts.Any(p => p is "Hant" or "TW" or "HK" or "MO")) SavedDeskLanguage = "zh-Hant";
+    }
     public bool MinimiseToTray { get; set; } = true;
     public string NightWorkMonitorKey { get; set; } = "";
 
@@ -313,7 +346,23 @@ internal sealed class AppSettings
         entry.ScreenBlankBrightnessRaw = active ? brightnessRaw : null;
     }
 
+    public bool BrightIsFineFor(string key) => Find(key)?.BrightIsFine ?? false;
+
+    public void SetBrightIsFine(string key, string name, bool fine)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        Entry(key, name).BrightIsFine = fine;
+    }
+
     public bool NightDimActiveFor(string key) => Find(key)?.NightDimActive ?? false;
+
+    public int NightBrightnessFor(string key) => Math.Clamp(Find(key)?.NightBrightnessPercent ?? 5, 0, 5);
+
+    public void SetNightBrightness(string key, string name, int? percent)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        Entry(key, name).NightBrightnessPercent = percent is int p ? Math.Clamp(p, 0, 5) : null;
+    }
 
     public void SetNightDim(string key, string name, bool active, double? brightnessPercent, int? brightnessRaw)
     {
@@ -363,7 +412,12 @@ internal sealed class AppSettings
         CaptureCustom(m);
     }
 
-    public static AppSettings Load() => Load(FilePath);
+    public static AppSettings Load()
+    {
+        var settings = Load(FilePath);
+        settings.FollowWindowsLanguage(System.Globalization.CultureInfo.CurrentUICulture.Name);
+        return settings;
+    }
 
     internal static AppSettings Load(string path)
     {
@@ -389,6 +443,8 @@ internal sealed class AppSettings
                     // dies at launch. Repair the shape here instead.
                     s.Monitors ??= new List<MonitorSetting>();
                     s.Monitors.RemoveAll(m => m == null || string.IsNullOrEmpty(m.Key));
+                    if (s.DeskRoom is not ("day" or "night")) s.DeskRoom = "light";
+                    if (s.SavedDeskLanguage is not (null or "ja" or "zh-Hant")) s.SavedDeskLanguage = "en";
                     s.Schedule ??= new ScheduleSetting();
                     s.Schedule.Entries ??= new List<ScheduleEntry>();
                     s.Schedule.Entries.RemoveAll(e => e == null);

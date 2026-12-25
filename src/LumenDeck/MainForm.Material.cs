@@ -8,9 +8,25 @@ internal partial class MainForm : IMaterialHost
     private bool _materialActive;
     private string _materialStatus = "Reading displays…";
     private bool _materialWarning;
+    /// <summary>The warning for the desk: which sentence, and its values one per line.</summary>
+    private string _materialNote = "", _materialValues = "";
+    /// <summary>The words of the desk outside its window: the tray, a dark cover. Null while everything there is English anyway.</summary>
+    private Words DeskWords => _host.EnableMaterialInterface && _settings.UseMaterialInterface && _settings.DeskLanguage is "ja" or "zh-Hant" ? new Words(_settings.DeskLanguage) : null;
+    /// <summary>The English text, or the desk's word for it. Without a word the longer English help is left out rather than mixed in.</summary>
+    private string InWords(string english, string word = null) => DeskWords is not { } words ? english : word == null ? "" : words[word];
+    /// <summary>What the desk calls a screen: its own name, or "Screen 1" in the desk's language when it has none.</summary>
+    private string NameOnDesk(string name) => Monitor.Plain(name, new Words(_settings.DeskLanguage)["screen"]);
     private bool UiVisible => _materialActive
         ? _materialWindow is { IsVisible: true } && _materialWindow.WindowState != System.Windows.WindowState.Minimized
         : Visible && WindowState != FormWindowState.Minimized;
+    /// <summary>The desk is up and the classic window is hidden: its wording waits until somebody opens it.</summary>
+    private bool ClassicUnseen => _materialActive && !Visible;
+    private void CatchUpClassic()
+    {
+        foreach (var card in _cards) card.CatchUp();
+        if (_materialStatus.Length > 0) _status?.Set(_materialStatus, _materialWarning ? StatusKind.Warn : StatusKind.Info);
+        UpdateSettingsSaveFeedback();
+    }
     private IWin32Window DialogOwner => _materialActive && _materialWindow != null
         ? new MaterialOwner(new System.Windows.Interop.WindowInteropHelper(_materialWindow).Handle) : this;
     private sealed record MaterialOwner(IntPtr Handle) : IWin32Window;
@@ -47,88 +63,63 @@ internal partial class MainForm : IMaterialHost
 
     private void RequestMaterialInterface(bool enabled)
     {
-        if (_settingsWriteRunning || _reallyClosing || SettingsSaveFeedback.RequiresReopen(CurrentSettingsSaveState())) return;
-        bool previous = _settings.UseMaterialInterface;
-        _ = SaveSettingsAsync(draft: new SettingsDraft(
-            () => _settings.UseMaterialInterface = enabled, () => _settings.UseMaterialInterface = previous,
-            "Saving interface preference…", "Previous interface retained.",
-            () => { if (enabled) OpenMaterialWindow(); else ShowClassicWindow(); }));
-    }
-
-    private void ChangeMaterialAppearance(string finish = null, string backdrop = null)
-    {
-        if (_settingsWriteRunning || _reallyClosing || SettingsSaveFeedback.RequiresReopen(CurrentSettingsSaveState())) return;
-        string oldFinish = _settings.MaterialFinish, oldBackdrop = _settings.MaterialBackdrop;
-        string wantedFinish = finish ?? oldFinish, wantedBackdrop = backdrop ?? oldBackdrop;
-        _ = SaveSettingsAsync(draft: new SettingsDraft(
-            () => { _settings.MaterialFinish = wantedFinish; _settings.MaterialBackdrop = wantedBackdrop; },
-            () => { _settings.MaterialFinish = oldFinish; _settings.MaterialBackdrop = oldBackdrop; },
-            "Saving appearance…", "Previous appearance retained.",
-            () => { SetStatus("Appearance saved. Displays are unchanged."); _materialWindow?.RefreshState(); }));
+        if (_reallyClosing) return;
+        Persist("interface", () =>
+        {
+            bool previous = _settings.UseMaterialInterface;
+            _ = SaveSettingsAsync(draft: new SettingsDraft(
+                () => _settings.UseMaterialInterface = enabled, () => _settings.UseMaterialInterface = previous,
+                "Saving interface preference…", "Previous interface retained.",
+                () => { if (enabled) OpenMaterialWindow(); else ShowClassicWindow(); }));
+        });
     }
 
     MaterialSnapshot IMaterialHost.Capture()
     {
         var saveState = CurrentSettingsSaveState();
-        var displays = _cards.Where(c => !c.IsDisposed).Select(c =>
-        {
-            var m = c.Monitor;
-            return new MaterialDisplay(m.StableKey, m.DisplayName, m.PositionLabel,
-                new DisplayBounds(m.Rect.Left, m.Rect.Top, m.Rect.Right - m.Rect.Left, m.Rect.Bottom - m.Rect.Top),
-                m.IsPrimary, m.SupportsBrightness, m.BrightnessMin, m.BrightnessMax, m.Brightness,
-                $"{Presets.RawToPercent(m, m.Brightness):0}%", c.BrightnessStatus,
-                m.SupportsBrightness ? Presets.EstimateFor(m, m.Brightness).DisplayText : "",
-                m.SupportsContrast, m.ContrastMin, m.ContrastMax, m.Contrast, c.ContrastStatus, m.Kelvin,
-                _blanker.IsBlanked(m.StableKey) || _settings.ScreenBlankActiveFor(m.StableKey), c.WarningText,
-                _settings.ScreenBlankHotkeyFor(m.StableKey));
-        }).ToArray();
-        return new MaterialSnapshot(_generation, _selectedMonitorKey, displays,
+        var displays = _cards.Where(c => !c.IsDisposed).Select(CaptureDisplay).ToArray();
+        return WithDesk(new MaterialSnapshot(_generation, _selectedMonitorKey, displays,
             _scanState == DisplayScanState.Reading, _materialStatus, _materialWarning,
             _nightSaver.Count > 0, _nightButton.Enabled, (_workMonitor.SelectedItem as WorkScreenChoice)?.Key,
-            _settings.MaterialFinish, _settings.MaterialBackdrop, _settingsWriteRunning,
+            _settingsWriteRunning,
             _settings.MinimiseToTray, _settings.StartMinimised, _startupPreference.Enabled ? _startupPreference.Checked : null,
             _settings.ReapplyColourOnStart, SettingsSaveFeedback.Caption(saveState),
             _materialScheduleSummary)
         {
+            Note = _materialNote, NoteValues = _materialValues,
             PreferencesLocked = SettingsSaveFeedback.RequiresReopen(saveState),
-            DayHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Day"), "on this display"),
-            EveningHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Evening"), "on this display"),
-            NightHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Night"), "on this display"),
-        };
+            DayHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Day"), "on every screen"),
+            EveningHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Evening"), "on every screen"),
+            NightHelp = DeskCommandBar.PresetHelp(_settings.PresetLevel("Night"), "on every screen"),
+            NightBrightnessPercent = _settings.NightBrightnessFor((_workMonitor.SelectedItem as WorkScreenChoice)?.Key),
+        });
     }
 
     void IMaterialHost.Execute(MaterialAction action, string key, int generation, int value)
     {
+        if (_comfortSessionActive) return;
         if (_reallyClosing || IsDisposed || Disposing || !Enabled || !UiVisible ||
             _profileEditor != null || _presetEditor != null || _scheduleEditor != null || _profileEditorOpening) return;
+        if (ExecuteDesk(action, generation, value)) return;
         // Commands always resolve against the current scan, never a retained Monitor reference.
         var card = generation == _generation && CanAdjustDisplays
             ? _cards.SingleOrDefault(c => !c.IsDisposed && c.Monitor.StableKey == key) : null;
         switch (action)
         {
             case MaterialAction.Refresh: if (_refreshButton.Enabled) _ = RebuildAsync(); return;
-            case MaterialAction.Identify: if (CanAdjustDisplays) IdentifyOverlay.Show(_monitors); return;
-            case MaterialAction.NightSaver: if (_nightButton.Enabled) ToggleNightSaver(); return;
-            case MaterialAction.ConnectionHelp: ShowConnectionHelp(); return;
-            case MaterialAction.KeyboardHelp: ShowKeyboardHelp(); return;
-            case MaterialAction.About: ShowAbout(); return;
-            case MaterialAction.ComfortGuide: ShowComfortGuide(); return;
-            case MaterialAction.PresetTargets: ShowPresetEditor(); return;
-            case MaterialAction.Schedule: ShowScheduleEditor(); return;
+            case MaterialAction.Identify: if (CanAdjustDisplays) IdentifyOverlay.Show(_monitors, called: m => NameOnDesk(m.DisplayName), where: m => new Words(_settings.DeskLanguage).Where(CaptureDisplay(_cards.First(c => c.Monitor == m)), [.. _cards.Select(CaptureDisplay)])); return;
+            // Always answered: a hand that could not be noted must not inherit the light from before an earlier pull.
+            case MaterialAction.CordTaken: _pull = generation == _generation && CanAdjustDisplays && _nightSaver.Count == 0 ? TakeCord() : null; return;
+            case MaterialAction.NightSaver: if (_nightButton.Enabled) { if (value == 0) ToggleNightSaver(); else PullNightSaver(); } return;
             case MaterialAction.RetrySave: RetrySettingsSave(); return;
             case MaterialAction.Startup: ChangePreference(AppPreference.WindowsStartup, value != 0); return;
-            case MaterialAction.StartMinimised: ChangePreference(AppPreference.StartMinimised, value != 0); return;
-            case MaterialAction.KeepRunning: ChangePreference(AppPreference.KeepRunning, value != 0); return;
-            case MaterialAction.ReapplyWarmth: ChangePreference(AppPreference.ReapplyWarmth, value != 0); return;
-            case MaterialAction.FinishSmoke: ChangeMaterialAppearance(finish: "smoke"); return;
-            case MaterialAction.FinishFrost: ChangeMaterialAppearance(finish: "frost"); return;
-            case MaterialAction.FinishCeramic: ChangeMaterialAppearance(finish: "ceramic"); return;
-            case MaterialAction.BackdropMica: ChangeMaterialAppearance(backdrop: "mica"); return;
-            case MaterialAction.BackdropGlass: ChangeMaterialAppearance(backdrop: "glass"); return;
-            case MaterialAction.BackdropSolid: ChangeMaterialAppearance(backdrop: "solid"); return;
+            case MaterialAction.StartMinimised: Keep(AppPreference.StartMinimised); return;
+            case MaterialAction.KeepRunning: Keep(AppPreference.KeepRunning); return;
+            case MaterialAction.ReapplyWarmth: Keep(AppPreference.ReapplyWarmth); return;
             case MaterialAction.Classic: RequestMaterialInterface(false); return;
             case MaterialAction.Exit: _reallyClosing = true; Close(); return;
         }
+        void Keep(AppPreference preference) => Persist(preference.ToString(), () => _ = SaveSettingsAsync(preference, value != 0));
         if (generation != _generation || !CanAdjustDisplays) return;
         switch (action)
         {
@@ -139,8 +130,19 @@ internal partial class MainForm : IMaterialHost
             case MaterialAction.WarmthOff: WarmthOff(); return;
         }
         if (card == null) return;
+        if (action is MaterialAction.Brightness or MaterialAction.PresetDay or MaterialAction.PresetEvening or MaterialAction.PresetNight or
+            MaterialAction.Custom or MaterialAction.Shoo or MaterialAction.UndoShoo or MaterialAction.BackToRemembered or MaterialAction.AskAgain) ReadBackPanelsSoon();
         switch (action)
         {
+            case MaterialAction.Shoo: Shoo(card); break;
+            case MaterialAction.UndoShoo: UndoShoo(card); break;
+            case MaterialAction.Remember: RememberLight(card); break;
+            case MaterialAction.BackToRemembered: BackToRemembered(card); break;
+            case MaterialAction.AskAgain: AskAgain(card); break;
+            case MaterialAction.BrightIsFine:
+                string name = card.Monitor.DisplayName;
+                KeepChoice("bright " + key, () => _settings.BrightIsFineFor(key), fine => _settings.SetBrightIsFine(key, name, fine), value != 0);
+                break;
             case MaterialAction.SelectDisplay: _selectedMonitorKey = key; ApplyDisplayView(); break;
             case MaterialAction.Brightness: card.RequestManualAdjustment(AdjustmentControl.Brightness, value); break;
             case MaterialAction.Contrast: card.RequestManualAdjustment(AdjustmentControl.Contrast, value); break;
@@ -150,17 +152,24 @@ internal partial class MainForm : IMaterialHost
             case MaterialAction.PresetNight: card.RequestPreset("Night"); break;
             case MaterialAction.Custom: card.RequestPreset(Presets.CustomName); break;
             case MaterialAction.Blank: ToggleScreenBlank(card); break;
-            case MaterialAction.Shortcut: ConfigureScreenBlankHotkey(card); break;
-            case MaterialAction.Profile: ShowProfileEditor(card); break;
-            case MaterialAction.Advanced: ShowClassicWindow(card); break;
             case MaterialAction.DismissWarning: card.DismissWarning(); break;
             case MaterialAction.WorkDisplay:
-                if (_nightSaver.Count > 0 || _settingsWriteRunning) break;
-                string previous = _settings.NightWorkMonitorKey;
-                _ = SaveSettingsAsync(draft: new SettingsDraft(
-                    () => _settings.NightWorkMonitorKey = key, () => _settings.NightWorkMonitorKey = previous,
-                    "Saving Night saver work display…", "Previous work display retained.",
-                    () => { PopulateWorkScreens(); UpdateNightSaver(); SetStatus("Night saver work display saved."); }));
+                if (_nightSaver.Count > 0) break;
+                // Night saver was already asked to start on another screen.
+                if (_afterSave.Any(a => a.What == NightStart)) { Warn("save.busy", "Night saver is about to start. Choose its work display before starting it."); break; }
+                _workWanted = key;
+                Persist("work display", async () =>
+                {
+                    string previous = _settings.NightWorkMonitorKey;
+                    await SaveSettingsAsync(draft: new SettingsDraft(
+                        () => _settings.NightWorkMonitorKey = key, () => _settings.NightWorkMonitorKey = previous,
+                        "Saving Night saver work display…", "Previous work display retained.",
+                        () => { if (_nightSaver.Count == 0) PopulateWorkScreens(); UpdateNightSaver(); SetStatus("Night saver work display saved."); }));
+                    if (_workWanted == key) _workWanted = null;
+                });
+                break;
+            case MaterialAction.NightBrightness:
+                if (key == (_workMonitor.SelectedItem as WorkScreenChoice)?.Key) ChangeNightBrightness(key, value);
                 break;
         }
     }

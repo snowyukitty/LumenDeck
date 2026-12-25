@@ -56,5 +56,22 @@ internal static partial class Program
         Assert(blanker.Restore("night-help-separate"), "independent overlay restores through its own session");
         Assert(fixture.Transport.Writes == 0 && fixture.Transport.Restores == 0 && fixture.StartupWrites == 0,
             "overlay-only command lifecycle uses temporary settings and makes no hardware or startup writes");
+
+        bar.SetExpanded(true);
+        ((ToolStripMenuItem)bar.NightBrightnessMenu.Items[0]).PerformClick();
+        SettleSettings(fixture);
+        Assert(bar.NightBrightness.Text.Contains("0%") && bar.NightBrightness.Enabled &&
+            bar.NightButton.AccessibleDescription.Contains("0%") && tray.ToolTipText.Contains("0%") &&
+            AppSettings.Load(fixture.SettingsPath).NightBrightnessFor("night-help-work") == 0,
+            "classic cap selector persists the selected work display and updates toolbar and tray help");
+        bar.WorkMonitor.SelectedIndex = 1;
+        typeof(ComboBox).GetMethod("OnSelectionChangeCommitted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Invoke(bar.WorkMonitor, [EventArgs.Empty]);
+        SettleSettings(fixture);
+        Assert(bar.NightBrightness.Text.Contains("5%") && bar.NightButton.AccessibleDescription.Contains("5%"),
+            "changing work displays shows that display's independent default cap");
+        bar.NightButton.PerformClick();
+        Assert(!bar.NightBrightness.Enabled, "active Night saver locks the classic cap selector");
+        bar.NightButton.PerformClick();
     }
 }

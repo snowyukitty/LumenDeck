@@ -60,6 +60,7 @@ internal partial class MainForm
         _materialScheduleSummary = summary;
         // NotifyIcon.Text throws above 127 characters; this stays well below.
         _tray.Text = period == null ? Text
+            : DeskWords is { } words ? $"{Text} - " + words.Say("until", words[period.NextPreset], PresetSchedule.Format(period.Next.TimeOfDay))
             : $"{Text} - {period.Preset} until {PresetSchedule.Format(period.Next.TimeOfDay)}";
     }
 
@@ -75,7 +76,7 @@ internal partial class MainForm
         var context = new ScheduleEditorContext(_settings.Schedule.Enabled, rows, _settings.PresetLevels);
         try
         {
-            using var editor = _host.CreateScheduleEditor(context, Outlook, SaveScheduleAsync);
+            using var editor = _host.CreateScheduleEditor(context, Outlook, draft => InTurn(() => SaveScheduleAsync(draft)));
             _scheduleEditor = editor;
             if (editor.ShowDialog(DialogOwner) != DialogResult.OK && !_reallyClosing && !IsDisposed)
                 SetStatus("Preset schedule closed. The schedule and displays were not changed.");

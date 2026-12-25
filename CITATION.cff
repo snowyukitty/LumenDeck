@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use LumenDeck in your work, please cite it like this."
+title: LumenDeck
+type: software
+abstract: "A Windows app that evens out, dims and warms the monitors on one desk."
+authors:
+  - alias: snowyukitty
+    name: Snowy
+version: 2.0.0
+date-released: 2026-12-26
+license: MIT
+repository-code: "https://github.com/snowyukitty/LumenDeck"
+url: "https://lumen-deck.pages.dev/"

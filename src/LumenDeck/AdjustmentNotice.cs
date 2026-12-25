@@ -13,6 +13,8 @@ internal sealed class AdjustmentNotice : FlowLayoutPanel
     private readonly string _displayContext;
     public event Action ConnectionHelpRequested;
     public string Message => _message.Text;
+    /// <summary>The same facts for the desk, which words them itself.</summary>
+    internal string Codes => string.Join(",", _failed.Order().Select(c => c switch { AdjustmentControl.Brightness => "brightness", AdjustmentControl.Contrast => "contrast", AdjustmentControl.Warmth => "warmth", _ => "offers.it" }));
 
     public AdjustmentNotice(string displayContext, bool hasHelp)
     {
@@ -45,8 +47,19 @@ internal sealed class AdjustmentNotice : FlowLayoutPanel
     public void RecordFailure(AdjustmentControl control)
     {
         if (!Enum.IsDefined(control)) return;
-        if (!_failed.Add(control)) return;
-        var names = _failed.OrderBy(value => value).Select(value => value switch
+        if (_failed.Add(control)) Show(_failed);
+    }
+
+    /// <summary>One control is being asked again. What the others never confirmed stays on record.</summary>
+    public void Resolve(AdjustmentControl control)
+    {
+        if (!_failed.Remove(control)) return;
+        if (_failed.Count == 0) Dismiss(); else Show(_failed);
+    }
+
+    private void Show(IEnumerable<AdjustmentControl> failed)
+    {
+        var names = failed.OrderBy(value => value).Select(value => value switch
         {
             AdjustmentControl.Brightness => "brightness",
             AdjustmentControl.Contrast => "contrast",

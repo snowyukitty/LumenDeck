@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="../../assets/icon-1024.png" Link="AppIcon.png" />
+    <Resource Include="fonts/*.ttf" />
   </ItemGroup>
 </Project>

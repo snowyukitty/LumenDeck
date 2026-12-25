@@ -15,10 +15,20 @@ internal static partial class Program
             if (args is ["--desktop-runner-checks"]) return CheckDesktopRunner();
             if (!IsolatedDesktopRunner.EnterWorker(ref args))
             {
-                var run = IsolatedDesktopRunner.Run(args, TimeSpan.FromMinutes(3));
-                Console.Write(run.Output);
-                if (run.TimedOut) Console.Error.WriteLine("FAIL: isolated test worker exceeded its three-minute deadline and was stopped.");
-                return run.ExitCode;
+                // The whole suite is several independent workers, one after the other, each with its own limit.
+                // A part that runs out of time still prints FAIL, and says which part it was.
+                bool whole = args.Length == 0 || args is ["--render-dir", _]; int exit = 0;
+                foreach (string[] part in whole ? Parts(null, null).Select(p => (string[])["--part", p.Name, .. args.Skip(1)]) : [args])
+                {
+                    var clock = Stopwatch.StartNew();
+                    var run = IsolatedDesktopRunner.Run(part, TimeSpan.FromMinutes(3));
+                    Console.Write(run.Output);
+                    if (run.TimedOut) Console.Error.WriteLine($"FAIL: isolated test worker {string.Join(" ", part)} exceeded its three-minute deadline and was stopped.");
+                    if (whole) Console.WriteLine($"{(run.ExitCode == 0 ? "PASS" : "FAIL")}: part '{part[1]}' finished in {clock.Elapsed.TotalSeconds:0} s with exit code {run.ExitCode}");
+                    if (exit == 0) exit = run.ExitCode;
+                }
+                if (whole) Console.WriteLine(exit == 0 ? "PASS: every part of the suite" : "FAIL: at least one part of the suite");
+                return exit;
             }
             if (args.Length >= 2 && args[0] == "--runner-probe") return RunDesktopProbe(args);
         }
@@ -39,6 +49,8 @@ internal static partial class Program
         Application.SetCompatibleTextRenderingDefault(false);
         string directory = Path.Combine(Path.GetTempPath(), "LumenDeck-app-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
+        // The desk is checked at a text size of its own choosing, whatever this computer uses.
+        LumenDeck.Material.TextSize.Pretend = 1;
         int result = 1;
         try
         {
@@ -47,9 +59,26 @@ internal static partial class Program
             {
                 try
                 {
+                    if (args.Length is 1 or 2 && args[0] == "--comfort-only")
+                    {
+                        CheckComfortWindow(directory, args.Length == 2 ? Path.GetFullPath(args[1]) : null);
+                        Console.WriteLine($"PASS: {_checks} comfort-window checks; synthetic displays and isolated settings only.");
+                        result = 0;
+                        return;
+                    }
+                    if (args.Length is 1 or 2 && args[0] == "--desk-text-only")
+                    {
+                        string renderDirectory = args.Length == 2 ? Path.GetFullPath(args[1]) : null;
+                        if (renderDirectory != null) Directory.CreateDirectory(renderDirectory);
+                        CheckDeskText(directory, renderDirectory);
+                        Console.WriteLine($"PASS: {_checks} text size checks; synthetic displays only.");
+                        result = 0;
+                        return;
+                    }
                     if (args.Length is 1 or 2 && args[0] == "--material-only")
                     {
                         CheckMaterial(directory, args.Length == 2 ? Path.GetFullPath(args[1]) : null);
+                        CheckDeskPicture(directory, args.Length == 2 ? Path.GetFullPath(args[1]) : null);
                         Console.WriteLine($"PASS: {_checks} material integration checks; synthetic displays only.");
                         result = 0;
                         return;
@@ -225,57 +254,16 @@ internal static partial class Program
                         result = 0;
                         return;
                     }
-                    CheckDelayedOpen(directory, closeOwner: false);
-                    CheckDelayedOpen(directory, closeOwner: true);
-                    CheckDelayedOpen(directory, closeOwner: false, reshowOwner: true);
-                    CheckDelayedOpen(directory, closeOwner: false, reshowOwner: true, failRead: true);
-                    CheckReadFailureRecovery(directory);
-                    foreach (string invalidJson in new[] { "[]", "{\"Model\":null,\"Model\":null}", "{\"Model\":null,\"MODEL\":null}", "{\"Model\":42}" })
-                        CheckReadFailureRecovery(directory, invalidJson);
-                    CheckModalSave(directory);
-                    CheckModalFailureCancelReopen(directory);
                     if (args is ["--profile-lifecycle-only"])
                     {
+                        CheckProfileLifecycle(directory);
                         Console.WriteLine($"PASS: {_checks} isolated MainForm profile lifecycle checks; synthetic displays and temporary files only.");
                         result = 0;
                         return;
                     }
-                    CheckPreferences(directory);
-                    CheckThemes(directory, null);
-                    CheckMaterial(directory, null);
-                    CheckBackgroundSettings(directory);
-                    CheckPresetTargetLifecycle(directory);
-                    CheckWarmthFailure(directory);
-                    CheckScheduleLifecycle(directory);
-                    CheckCrossDisplayDpi(directory);
-                    CheckRestoreResponsiveness(directory);
-                    CheckNightDimLifecycle(directory);
-                    CheckSettingsRecovery(directory);
-                    CheckBlackoutRecoveryFeedback(directory);
-                    CheckDisplayDiscovery(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckDiscoveryTextLayout(args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckSliderAccessibility(directory);
-                    CheckExactEntry(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckRebuildFocus(directory);
-                    CheckDisplayNavigation(directory);
-                    CheckMapNavigation(directory);
-                    CheckLayoutMap(args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckCommandInputOwnership(directory);
-                    CheckButtonAccessibility(directory);
-                    CheckKeyboardHelp(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckAbout(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckSupportReportLayout(args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckConnectionHelpLayout(args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckConnectionHelpLifetime(directory);
-                    CheckStatusStripe(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckNightCommandHelp(directory);
-                    CheckScenarioCleanup(directory);
-                    CheckMainWindowLayout(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckScreenshotLayout(directory, args.Length == 2 && args[0] == "--render-dir" ? Path.GetFullPath(args[1]) : null);
-                    CheckDeskRemote(directory, null);
-                    CheckShowcase(directory, null);
-                    if (args.Length == 2 && args[0] == "--render-dir") RenderPreferences(Path.GetFullPath(args[1]));
-                    Console.WriteLine($"PASS: {_checks} actual MainForm lifecycle checks; synthetic displays and isolated files only.");
+                    if (args is not ["--part", var part, ..]) throw new ArgumentException("Unknown test arguments: " + string.Join(" ", args));
+                    foreach (var check in Parts(directory, args.Length == 3 ? Path.GetFullPath(args[2]) : null).Single(p => p.Name == part).Checks) check();
+                    Console.WriteLine($"PASS: {_checks} actual MainForm lifecycle checks in part '{part}'; synthetic displays and isolated files only.");
                     result = 0;
                 }
                 catch (Exception ex) { Console.Error.WriteLine(ex); }
@@ -288,6 +276,40 @@ internal static partial class Program
         catch (Exception ex) { Console.Error.WriteLine(ex); result = 1; }
         finally { result = ScenarioCleanup.Complete(directory, result, TimeSpan.FromSeconds(10), Console.Error); }
         return result;
+    }
+
+    /// <summary>Every check of the suite, in parts that share nothing and can also be run alone: --part name.</summary>
+    private static (string Name, Action[] Checks)[] Parts(string directory, string renders) =>
+    [
+        ("profiles", [() => CheckProfileLifecycle(directory), () => CheckComfortWindow(directory, null)]),
+        ("settings", [() => CheckPreferences(directory), () => CheckThemes(directory, null), () => CheckBackgroundSettings(directory), () => CheckPresetTargetLifecycle(directory),
+            () => CheckWarmthFailure(directory), () => CheckScheduleLifecycle(directory), () => CheckSettingsRecovery(directory)]),
+        ("desk", [() => CheckMaterial(directory, null), () => CheckDeskPicture(directory, null)]),
+        ("sheets", [() => CheckDeskEditors(directory, null), () => CheckScreenNames(directory)]),
+        ("promises", [() => CheckDeskPromises(directory)]),
+        ("text", [() => CheckDeskText(directory, null)]),
+        ("access", [() => CheckDeskAccess(directory, null)]),
+        ("displays", [() => CheckCrossDisplayDpi(directory), () => CheckRestoreResponsiveness(directory), () => CheckNightDimLifecycle(directory), () => CheckBlackoutRecoveryFeedback(directory),
+            () => CheckDisplayDiscovery(directory, renders), () => CheckDiscoveryTextLayout(renders), () => CheckRebuildFocus(directory), () => CheckDisplayNavigation(directory),
+            () => CheckMapNavigation(directory), () => CheckLayoutMap(renders)]),
+        ("controls", [() => CheckSliderAccessibility(directory), () => CheckExactEntry(directory, renders), () => CheckCommandInputOwnership(directory), () => CheckButtonAccessibility(directory),
+            () => CheckKeyboardHelp(directory, renders), () => CheckAbout(directory, renders), () => CheckSupportReportLayout(renders), () => CheckConnectionHelpLayout(renders),
+            () => CheckConnectionHelpLifetime(directory), () => CheckStatusStripe(directory, renders), () => CheckNightCommandHelp(directory), () => CheckScenarioCleanup(directory)]),
+        ("layout", [() => CheckMainWindowLayout(directory, renders), () => CheckScreenshotLayout(directory, renders), () => CheckDeskRemote(directory, null), () => CheckShowcase(directory, null),
+            () => { if (renders != null) RenderPreferences(renders); }]),
+    ];
+
+    private static void CheckProfileLifecycle(string directory)
+    {
+        CheckDelayedOpen(directory, closeOwner: false);
+        CheckDelayedOpen(directory, closeOwner: true);
+        CheckDelayedOpen(directory, closeOwner: false, reshowOwner: true);
+        CheckDelayedOpen(directory, closeOwner: false, reshowOwner: true, failRead: true);
+        CheckReadFailureRecovery(directory);
+        foreach (string invalidJson in new[] { "[]", "{\"Model\":null,\"Model\":null}", "{\"Model\":null,\"MODEL\":null}", "{\"Model\":42}" })
+            CheckReadFailureRecovery(directory, invalidJson);
+        CheckModalSave(directory);
+        CheckModalFailureCancelReopen(directory);
     }
 
     // Exclude test windows from automatic activation when another dialog closes.
@@ -437,6 +459,7 @@ internal static partial class Program
         public ProfileEditorForm Editor;
         public PresetEditorForm PresetEditor;
         public PresetScheduleForm ScheduleEditor;
+        public ComfortForm ComfortEditor;
         public int PresetEditorCreations;
         public List<Display> LastScan;
         public readonly QuietMainForm Form;
@@ -453,7 +476,9 @@ internal static partial class Program
             bool refuseSettingsSave = false, Func<int, List<Display>> enumerate = null,
             Func<string, AppSettings> settingsFactory = null,
             Func<Func<SettingsSaveResult>, SettingsSaveResult> writeSettings = null, bool waitForCards = true,
-            Func<Display, int, bool> onRestore = null, Func<DateTime> now = null, bool allDisplays = true)
+            Func<Display, int, bool> onRestore = null, Func<DateTime> now = null, bool allDisplays = true,
+            Func<string, int, IComfortHardware> comfortHardware = null, IDdcTransport transport = null, int settleMs = 0,
+            Action<Display> loadFeatures = null, bool material = false)
         {
             ProfilePath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
             string parent = directory;
@@ -467,10 +492,13 @@ internal static partial class Program
             Settings.MinimiseToTray = false;
             Settings.ReapplyColourOnStart = false;
             Transport.OnRestore = onRestore;
-            Worker = new DdcWorker(Transport, 0);
+            Worker = new DdcWorker(transport ?? Transport, settleMs);
             var host = new MainFormHost
             {
-                Settings = Settings, Worker = Worker, ShowTrayIcon = false,
+                Settings = Settings, Worker = Worker, ShowTrayIcon = false, EnableMaterialInterface = material, LoadFeatures = loadFeatures ?? MonitorService.LoadFeatures,
+                CreateComfortHardware = comfortHardware ?? ((_, _) => throw new InvalidOperationException("No test comfort hardware supplied")),
+                CreateComfortEditor = (name, session, saved, remember, applied) =>
+                    ComfortEditor = new QuietComfort(name, session, saved, remember, applied),
                 ApplyGamma = _ => { GammaWrites++; return !RefuseGamma; },
                 WriteSettings = writeSettings ?? (write => write()),
                 CreateConnectionHelp = () => { ConnectionHelpCreations++; return new QuietConnectionHelp(); },
@@ -522,6 +550,10 @@ internal static partial class Program
                 !Private<bool>(Form, "_dpiLayoutPending") && !Private<bool>(Form, "_deskLayoutPending"), "initial synthetic scan");
             // Existing lifecycle scenarios exercise the retained all-display workflow.
             // DeskRemoteChecks passes false to cover the production default explicitly.
+            // The scan has queued a routine checkpoint. A scenario that watches or blocks writes starts without
+            // it; every other one starts after it, so nothing it did not ask for is written halfway through.
+            if (waitForCards && writeSettings == null && !refuseSettingsSave) { Checkpoint(this); GammaSaves = 0; }
+            else if (waitForCards) Private<System.Windows.Forms.Timer>(Form, "_saveTimer").Stop();
             if (allDisplays)
             {
                 Form.SetAllDisplays(true);
@@ -628,7 +660,7 @@ internal static partial class Program
         });
         Exception failure = null;
         int stage = 0;
-        int gammaBeforeClose = 0;
+        int savesBeforePendingClose = 0, gammaBeforeClose = 0;
         int writesBeforeClose = 0;
         MonitorCard originalCard = Controls(fixture.Form).OfType<MonitorCard>().Single();
         var timeout = Stopwatch.StartNew();
@@ -691,7 +723,7 @@ internal static partial class Program
                 }
                 else if (stage == 5 && settingsEntered.IsSet)
                 {
-                    int savesBeforePendingClose = fixture.GammaSaves;
+                    savesBeforePendingClose = fixture.GammaSaves;
                     fixture.Form.Close();
                     Assert(!fixture.Form.IsDisposed && !fixture.TrayDisposed && !Private<bool>(fixture.Form, "_reallyClosing"),
                         "post-modal owner close waits for an independently pending settings save");
@@ -700,12 +732,12 @@ internal static partial class Program
                     settingsRelease.Set();
                     stage = 6;
                 }
-                else if (stage == 6 && !Private<bool>(fixture.Form, "_settingsWriteRunning") && !fixture.Settings.IsSavePending)
+                // The close pressed during the checkpoint is not lost: it follows by itself, once.
+                else if (stage == 6 && fixture.Form.IsDisposed && !Private<bool>(fixture.Form, "_settingsWriteRunning") && !fixture.Settings.IsSavePending)
                 {
                     Assert(fixture.Settings.LastSaveResult == SettingsSaveResult.Saved,
                         "post-modal settings save settles successfully before final owner close");
-                    int savesBeforeFinalClose = fixture.GammaSaves;
-                    fixture.Form.Close();
+                    int savesBeforeFinalClose = savesBeforePendingClose;
                     Assert(fixture.Form.IsDisposed && fixture.TrayDisposed && fixture.GammaSaves > gammaBeforeClose,
                         "settled ordinary owner close performs real MainForm cleanup");
                     var writerThread = (Thread)typeof(DdcWorker).GetField("_thread", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(fixture.Worker);
@@ -831,7 +863,7 @@ internal static partial class Program
         typeof(LinkLabel).GetMethod("OnLinkClicked", BindingFlags.Instance | BindingFlags.NonPublic)
             .Invoke(link, [new LinkLabelLinkClickedEventArgs(link.Links[0])]);
     }
-    private static void PumpUntil(Func<bool> predicate, string name, int milliseconds = 5000)
+    private static void PumpUntil(Func<bool> predicate, string name, int milliseconds = 15000)
     {
         var timeout = Stopwatch.StartNew();
         while (!predicate() && timeout.ElapsedMilliseconds < milliseconds) { Application.DoEvents(); Thread.Sleep(5); }

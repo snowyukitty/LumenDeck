@@ -1,7 +1,7 @@
 # Architecture and extension map
 
 Use this map to find where a change belongs and which existing fixture can prove
-its behavior. It describes the current source, including unreleased features;
+its behavior. It describes the current source;
 it is not a public SDK or a runtime plugin contract.
 
 ## Product layers
@@ -25,6 +25,14 @@ the limits of driver success. Warmth uses the GPU gamma path rather than that
 brightness transport.
 
 ## Choose an extension route
+
+Per-display [Comfort settings](comfort-settings.md) use `ComfortProfile` and
+`ComfortSession` for explicit snapshots and ordered, verified transitions.
+`NativeComfortHardware` uses fresh stable-key discovery, existing DDC/gamma
+primitives and the optional `LgOnScreenControl` CLI adapter. `MainForm.Comfort`
+owns admission, drains pending I/O and saves drafts; `ComfortForm` owns the
+comparison session. MainFormHost injects the hardware and window for tests.
+Both test projects expose `--comfort-only`; keep hardware fixtures synthetic.
 
 | Change | Start here | Preserve and verify |
 | --- | --- | --- |
@@ -90,9 +98,8 @@ could hide labels, recovery steps or the final action.
 Product version comes from [Directory.Build.props](../Directory.Build.props).
 The [packaging guide](packaging.md) describes the allowlisted portable payload,
 extracted-binary probes and remaining install/download checks. Source builds,
-locally verified candidates and published releases are distinct; consult the
-[release readiness record](release-readiness.md) for the exact candidate identity
-and [Releases](https://github.com/snowyukitty/LumenDeck/releases) for published app
+locally verified candidates and published releases are distinct; see
+[Releases](https://github.com/snowyukitty/LumenDeck/releases) for published app
 files. A passing build or synthetic test does not authorize a release or prove
 physical monitor compatibility.
 

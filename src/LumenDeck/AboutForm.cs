@@ -18,7 +18,8 @@ internal class AboutForm : ReferenceForm
         new("Keyboard controls", "Press F1 in the main window, or choose Settings > Keyboard controls. That offline guide covers display navigation, slider adjustments, exact values and screen blackout shortcuts."),
         new("Connection help and support", "Choose Connection help for offline checks when a display or control is missing. View support report opens a preview you can review before copying it into a bug report. Opening these references does not adjust a display."),
         new("Portable package", "The ZIP includes QUICKSTART.txt and LICENSE.txt beside LumenDeck.exe. Settings are stored separately in your Windows application-data folder. Use Exit from the notification-area menu before replacing app files."),
-        new("MIT licence", "Copyright © 2026 LumenDeck contributors. LumenDeck is distributed under the MIT licence. See LICENSE.txt in the portable package, or LICENSE in the source, for the full terms."),
+        new("Made by Snowy", "LumenDeck, its moths and its cat are original work by Snowy: https://github.com/snowyukitty"),
+        new("MIT licence", "Copyright © 2026 Snowy (snowyukitty). LumenDeck is distributed under the MIT licence. The full terms are in LICENSE.txt, beside LumenDeck.exe."),
     ])
     {
         var writeClipboard = copy ?? Clipboard.SetText;

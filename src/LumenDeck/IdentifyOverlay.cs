@@ -15,7 +15,7 @@ internal static class IdentifyOverlay
 {
     private static bool _showing;
 
-    public static void Show(IEnumerable<Monitor> monitors, int milliseconds = 2500)
+    public static void Show(IEnumerable<Monitor> monitors, Func<Monitor, string> where = null, Func<Monitor, string> called = null, int milliseconds = 2500)
     {
         // Clicking Identify repeatedly would otherwise stack overlay sets, each
         // with its own timer, and the earlier ones would close the later ones'
@@ -42,7 +42,7 @@ internal static class IdentifyOverlay
 
             var name = new Label
             {
-                Text = m.DisplayName,
+                Text = called?.Invoke(m) ?? m.ShownName,
                 UseMnemonic = false,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", ScaleFont(m, 46f), FontStyle.Bold),
@@ -53,7 +53,7 @@ internal static class IdentifyOverlay
 
             var sub = new Label
             {
-                Text = m.PositionLabel + size,
+                Text = (where?.Invoke(m) ?? m.PositionLabel) + size,
                 ForeColor = Color.FromArgb(150, 190, 255),
                 Font = new Font("Segoe UI", ScaleFont(m, 20f)),
                 AutoSize = false,

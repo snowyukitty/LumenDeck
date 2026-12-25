@@ -1,5 +1,17 @@
 # Tests
 
+Comfort settings checks use stateful fake hardware, isolated persistence and a
+real owned modal window. They cover compound LG mode changes, verified restoration,
+failed writes/saves, stable identity and blocked competing operations:
+
+```powershell
+dotnet run --project test/ControlTests/ControlTests.csproj -c Release -- --comfort-only
+dotnet run --project test/AppTests/AppTests.csproj -c Release -- --comfort-only artifacts/comfort-review
+```
+
+These do not change physical monitors. The optional render is synthetic; a
+hardware readback is not proof of subjective comfort or measured colour.
+
 Screenshot regression checks cover three staggered displays, a selected 71%
 brightness value, compact readouts, visible per-display presets and non-overlapping
 window sections. They verify managed and native horizontal scrollbar state after
@@ -42,19 +54,6 @@ the private desktop HDC remains at 96 DPI. The contrast branch is injected witho
 changing Windows settings. These are fixture tests, not physical display or Narrator
 acceptance. Existing AppTests exercise the retained all-display workflow with expanded
 desk actions; DeskRemoteChecks explicitly opts into the production default.
-
-See [showcase](../docs/showcase.md) for capture receipts and exported dimensions.
-
-Public showcase captures have a separate native-DPI path (`--showcase-only`).
-It sizes the actual outer window in logical units, including the minimum window,
-and records per-image DPI, dimensions, hashes and loaded GUI/core identities.
-These layout checks also run in the full AppTests suite. The exporter rejects stale
-builds, changed captures, nonuniform aspect ratios and upscaled portfolio masters.
-The layout harness respects the host's native maximum window tracking size;
-undersized hosted desktops still exercise a real 8:5 window, while public export
-requires a native master of at least 1200x750 and fails explicitly below it.
-Run its regression checks with `python -B -m unittest discover -s test -p test_showcase_export.py`
-(requires Pillow). Public capture generation remains an explicit local operation.
 
 The same focused suite includes spatial arrow navigation across aligned and offset
 four-screen desks, no edge wrapping or transient slider focus, Home/End, exact
@@ -377,7 +376,14 @@ AppTests automatically launch a worker on a new private Windows desktop, verify
 its exact desktop identity before creating controls, and never switch the input
 desktop. Creation/identity failures stop the run; there is no interactive fallback.
 The worker belongs to a kill-on-close Job Object from process creation, with a
-three-minute worker deadline and bounded termination/log cleanup. Its UTF-8 output
+three-minute worker deadline and bounded termination/log cleanup. The whole suite is
+ten such workers, one after the other: `profiles`, `settings`, `desk`, `sheets`,
+`promises`, `text`, `access`, `displays`, `controls` and `layout`. `access` checks names, reading
+order, reduced motion and two contrast themes. It pretends those settings inside the
+worker, and neither changes Windows nor runs a screen reader. `promises` keeps the
+settings file busy, unplugs screens and lets cables fail, and checks that a request
+does exactly what was asked or says that it did not. Each prints its time, a deadline prints FAIL with the part's
+name, and `--part <name>` runs one alone. Its UTF-8 output
 and exit code are relayed by the parent. Windows 10/Server 2016 or newer is required
 for atomic job-list process attributes. The normal CI AppTests command uses this
 same runner; no hosted run was triggered as part of local verification.
@@ -456,10 +462,7 @@ The seven checks cover argument fidelity, normal/high-bit exit status, stderr,
 desktop identity rejection, timeout cleanup including a worker descendant, and
 preservation of the worker result when a locked log prevents cleanup. Cleanup
 failure fails the parent with exit 1 and relays the saved worker output/status;
-it cannot turn a failed worker into a pass. Both apphost and direct
-`dotnet <AppTests.dll>` launch paths each pass seven checks on source `3a73764`.
-The earlier 944-check full suite belongs to the original runner change; the
-current full-suite evidence is recorded in [release readiness](../docs/release-readiness.md).
+it cannot turn a failed worker into a pass.
 
 Quiet forms retain ShowWithoutActivation, WS_EX_NOACTIVATE and the foreground
 assertions. A private desktop isolates UI activation; it is not a filesystem or
@@ -746,20 +749,6 @@ minimum size, short/narrow and short/wide wrapping, repeated resize, the
 scrolling every visible slider/action on the final card fully into view.
 The 240-pixel rule is a map visibility trigger, not a guaranteed minimum viewport.
 These checks use the host's current DPI; they do not establish mixed-DPI behavior.
-
-The older lifecycle renders above remain diagnostic artifacts. To refresh public
-development images, use the committed source-bound capture procedure:
-
-```powershell
-powershell -NoProfile -File scripts/capture-showcase.ps1
-```
-
-The adjacent JSON records the synthetic fixture, immutable source commit, assembly
-hashes, client/outer dimensions, DPI and rendering method. It describes a development
-build, not a released artifact. The fixture
-is injected before MainForm construction and uses temporary settings and fake
-transport/registration callbacks. Preview rendering does not discover or rename
-the user's displays, read their profiles, register startup or adjust monitors.
 
 It injects isolated settings, synthetic displays, fake DDC transport, startup
 registration and gamma-save callbacks, then shows MainForm and its real modal

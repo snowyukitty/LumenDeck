@@ -15,6 +15,16 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item -LiteralPath $Gui -Destination (Join-Path $stage 'LumenDeck.exe')
 Copy-Item -LiteralPath $Cli -Destination (Join-Path $stage 'lumendeck-cli.exe')
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
+# The app embeds three open fonts. Their licence asks to travel with them.
+foreach ($notice in Get-ChildItem -LiteralPath (Join-Path $repo 'src\LumenDeck.Material\fonts') -Filter '*-OFL.txt' | Sort-Object Name) {
+    $text = "`r`n`r`n---- Embedded font: $($notice.BaseName -replace '-OFL$') ----`r`n`r`n" + [IO.File]::ReadAllText($notice.FullName)
+    [IO.File]::AppendAllText((Join-Path $stage 'LICENSE.txt'), $text)
+}
+# Both programs carry the .NET runtime inside them, so its licence and notices travel too.
+foreach ($notice in 'dotnet-LICENSE.txt', 'dotnet-THIRD-PARTY-NOTICES.txt') {
+    $text = "`r`n`r`n---- Included .NET runtime: $notice ----`r`n`r`n" + [IO.File]::ReadAllText((Join-Path $repo "licences\$notice"))
+    [IO.File]::AppendAllText((Join-Path $stage 'LICENSE.txt'), $text)
+}
 Copy-Item -LiteralPath (Join-Path $repo 'docs\portable-quickstart.txt') -Destination (Join-Path $stage 'QUICKSTART.txt')
 $payload = @('LumenDeck.exe', 'lumendeck-cli.exe', 'LICENSE.txt', 'QUICKSTART.txt')
 $hashes = foreach ($name in $payload) {

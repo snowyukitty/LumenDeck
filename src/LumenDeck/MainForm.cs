@@ -23,6 +23,7 @@ internal partial class MainForm : Form
     private bool _showAllDisplays;
     private readonly StatusStripe _status;
     private readonly NotifyIcon _tray;
+    internal ContextMenuStrip TrayMenu => _tray.ContextMenuStrip;
     private readonly Icon _appIcon;
     private readonly Icon _trayIcon;
     private readonly System.Windows.Forms.Timer _saveTimer;
@@ -78,7 +79,7 @@ internal partial class MainForm : Form
         _settings = host.Settings;
         Theme.Select(_settings.ThemeId);
         _worker = host.Worker;
-        _blanker = new ScreenBlanker(_settings, _worker, OnScreenBlankStateChanged);
+        _blanker = new ScreenBlanker(_settings, _worker, OnScreenBlankStateChanged) { Cover = name => DeskWords?.Say("dark.cover", NameOnDesk(name)) };
         _nightSaver = new NightSaver(_blanker, _settings, _worker);
 
         // The version a bug report asks for, visible without opening About.
@@ -127,12 +128,17 @@ internal partial class MainForm : Form
         _bar.SetPresetHelp(_settings.PresetLevels);
         _preferencesMenu.Opening += (_, _) => SynchronizePreferences();
         _preferencesMenu.Items.Add(new ToolStripSeparator());
-        _preferencesMenu.Items.Add("Material interface", null, (_, _) => RequestMaterialInterface(true));
+        _preferencesMenu.Items.Add("Desk window", null, (_, _) => RequestMaterialInterface(true));
         _bar.SettingsButton.Click += (_, _) =>
         {
             _preferencesMenu.Show(_bar.SettingsButton, new Point(0, _bar.SettingsButton.Height));
         };
         _nightButton.Click += (_, _) => ToggleNightSaver();
+        _bar.NightBrightnessPicked += percent =>
+        {
+            if (_workMonitor.SelectedItem is WorkScreenChoice choice)
+                ChangeNightBrightness(choice.Key, percent);
+        };
         _workMonitor.SelectionChangeCommitted += (_, _) =>
         {
             if (_workMonitor.SelectedItem is WorkScreenChoice choice)
@@ -179,7 +185,7 @@ internal partial class MainForm : Form
         // ---- tray ----------------------------------------------------------
         var menu = new ContextMenuStrip { ShowImageMargin = false };
         PreferencesMenu.Style(menu);
-        menu.Items.Add("Show LumenDeck", null, (_, _) => RestoreFromTray());
+        var show = menu.Items.Add("Show LumenDeck", null, (_, _) => RestoreFromTray());
         menu.Items.Add(new ToolStripSeparator());
         foreach (var level in Presets.Levels)
         {
@@ -192,7 +198,8 @@ internal partial class MainForm : Form
         _nightTrayItem = new ToolStripMenuItem("Night saver", null, (_, _) => ToggleNightSaver());
         menu.Items.Add(_nightTrayItem);
         menu.Items.Add(new ToolStripSeparator());
-        _displayTrayCommands.Add(menu.Items.Add("Warmth off", null, (_, _) => WarmthOff()));
+        var cool = menu.Items.Add("Warmth off", null, (_, _) => WarmthOff());
+        _displayTrayCommands.Add(cool);
 
         // If the executable moved since this was switched on, the entry points
         // at a copy that may no longer exist - so fix it before showing its
@@ -205,10 +212,17 @@ internal partial class MainForm : Form
         menu.Items.Add(_startupPreference);
         menu.Items.Add(_minimisedPreference);
         SynchronizePreferences();
-        menu.Opening += (_, _) => SynchronizePreferences();
-
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => { _reallyClosing = true; Close(); });
+        var exit = menu.Items.Add("Exit", null, (_, _) => { _reallyClosing = true; Close(); });
+
+        menu.Opening += (_, _) =>
+        {
+            show.Text = InWords("Show LumenDeck", "tray.show"); cool.Text = InWords("Warmth off", "warmth.off"); exit.Text = InWords("Exit", "exit");
+            foreach (var (item, level) in _displayTrayCommands.Zip(Presets.Levels.Select(l => l.Name).Append(Presets.CustomName))) item.Text = InWords(level, level);
+            SynchronizePreferences(); UpdateNightSaver();
+            // The longer explanations exist in English only. Better none than one in another language.
+            if (DeskWords != null) foreach (var item in new[] { _startupPreference, _minimisedPreference }) item.AccessibleDescription = item.ToolTipText = "";
+        };
 
         _tray = new NotifyIcon
         {
@@ -363,7 +377,8 @@ internal partial class MainForm : Form
         bool? startup = _host.ReadStartupState();
         _startupPreference.Checked = startup == true;
         _startupPreference.Enabled = startup.HasValue;
-        _startupPreference.Text = startup.HasValue ? "Start with Windows" : "Start with Windows (unavailable)";
+        _startupPreference.Text = startup.HasValue ? InWords("Start with Windows", "startup") : InWords("Start with Windows (unavailable)", "startup.unknown");
+        _minimisedPreference.Text = InWords("Start minimised", "hidden");
         _startupPreference.AccessibleDescription = _startupPreference.ToolTipText = startup.HasValue
             ? "Register LumenDeck to start at Windows sign-in for this account."
             : "Windows startup registration could not be read. This option is unavailable, not confirmed disabled.";
@@ -387,16 +402,14 @@ internal partial class MainForm : Form
         {
             if (!_host.ReadStartupState().HasValue)
             {
-                SetStatus("Windows startup status is unavailable. No registration change was requested.", StatusKind.Warn);
+                Warn("warn.startup.unknown", "Windows startup status is unavailable. No registration change was requested.");
                 SynchronizePreferences();
                 return;
             }
             bool saved = _host.SetStartup(wanted);
             bool? actual = _host.ReadStartupState();
-            SetStatus(saved && actual == wanted
-                ? (actual == true ? "Windows startup registration is enabled." : "Windows startup registration is disabled.")
-                : "Startup change not confirmed. The check shows the current registration.",
-                saved && actual == wanted ? StatusKind.Info : StatusKind.Warn);
+            if (saved && actual == wanted) SetStatus(actual == true ? "Windows startup registration is enabled." : "Windows startup registration is disabled.");
+            else Warn("warn.startup", "Startup change not confirmed. The check shows the current registration.");
         }
         else
         {
@@ -423,12 +436,17 @@ internal partial class MainForm : Form
         _ => "Check settings storage and retry.",
     };
 
+    private string SettingsFailureWord() => _settings.LastSaveResult switch
+    {
+        SettingsSaveResult.SourceChanged => "save.changed", SettingsSaveResult.Unavailable => "save.unavailable", SettingsSaveResult.Busy => "save.busy", _ => "save.failed",
+    };
+
     private bool SaveSettingsOrWarn()
     {
         bool saved = _settings.Save();
         RecordSettingsSave(_settings.LastSaveResult, _settingsSaveRevision);
         if (saved) return true;
-        SetStatus(SettingsFailureAdvice(), StatusKind.Warn);
+        Warn(SettingsFailureWord(), SettingsFailureAdvice());
         return false;
     }
 
@@ -445,7 +463,7 @@ internal partial class MainForm : Form
             // and Monitor while the modal editor's message loop is running.
             var context = new ProfileEditorContext(monitor.FriendlyName, monitor.IsInternalPanel,
                 monitor.SupportsBrightness ? Presets.RawToPercent(monitor, monitor.Brightness) : null,
-                monitor.DisplayName, _settings.PresetLevels);
+                monitor.ShownName, _settings.PresetLevels);
             PanelProfileStore store;
             SetStatus("Opening brightness estimate profile…");
             try { store = await Task.Run(() => _host.OpenProfile(context)); }
@@ -455,7 +473,7 @@ internal partial class MainForm : Form
                 if (visibilityGeneration == _visibilityGeneration && !_reallyClosing && !IsDisposed && !Disposing &&
                     UiVisible)
                 {
-                    SetStatus("Could not open the brightness estimate profile.", StatusKind.Warn);
+                    Warn("estimate.unreadable", "Could not open the brightness estimate profile.");
                     _host.ShowProfileReadError(DialogOwner,
                         "Could not read the profile file safely. Review panels.json for invalid or duplicate entries, or check folder permissions. Nothing was changed.");
                 }
@@ -485,6 +503,7 @@ internal partial class MainForm : Form
 
     private async Task RebuildAsync(string reason = null)
     {
+        if (_comfortSessionActive) { _scanWanted = true; return; } // Re-enumerate after the owned comfort window closes.
         if (_reallyClosing || IsDisposed || Disposing) return;
         var focus = BeginScanFocus();
         int gen = ++_generation;
@@ -500,6 +519,7 @@ internal partial class MainForm : Form
             // handles. Monitor.Dispose shares that monitor's own I/O lock with
             // the writer, so it waits for an in-flight request without making a
             // slow display block every other display.
+            SettleShoo();
             _worker.ClearPending();
             UnregisterScreenBlankHotkeys();
             foreach (var m in _monitors) m.Dispose();
@@ -568,11 +588,12 @@ internal partial class MainForm : Form
                     _blanker.Rebind(m);
                 else
                     _blanker.RecoverInterruptedBlank(m);
-                if (!_nightSaver.Rebind(m)) _nightSaver.RecoverInterruptedDim(m);
+                // A night that was ended but not yet recorded must not dim its work display again.
+                if (!_nightEnding && !_nightSaver.Rebind(m)) _nightSaver.RecoverInterruptedDim(m);
 
                 var card = new MonitorCard(
                     m, _settings, _worker, OnCardChanged, s => SetStatus(s),
-                    ToggleScreenBlank, ConfigureScreenBlankHotkey, LoadFeaturesForCard, ShowConnectionHelp, ShowProfileEditor, _host.ApplyGamma);
+                    ToggleScreenBlank, ConfigureScreenBlankHotkey, LoadFeaturesForCard, ShowConnectionHelp, ShowProfileEditor, _host.ApplyGamma, ShowComfortSettings) { Unseen = () => ClassicUnseen };
                 card.Enter += (_, _) =>
                 {
                     if (!CanAdjustDisplays || card.IsDisposed || !_cards.Contains(card)) return;
@@ -614,6 +635,7 @@ internal partial class MainForm : Form
             // A period that began while no display could be adjusted - at
             // startup, or during this scan - is requested now, once.
             CheckSchedule();
+            FinishNightSaver();
 
             // Capability strings are loaded only when their disclosure is
             // opened. They are the slowest DDC request available; probing all
@@ -632,7 +654,7 @@ internal partial class MainForm : Form
             _cards.Clear();
             _map.SetMonitors([]);
             UpdateDisplayScanPresentation();
-            SetStatus("Display scan did not finish. Use Refresh or Connection help.", StatusKind.Warn);
+            Warn("warn.scan", "Display scan did not finish. Use Refresh or Connection help.");
             Diagnostics.Log(() => $"rebuild {gen} failed  errorType={ex.GetType().Name}");
         }
         finally
@@ -661,7 +683,7 @@ internal partial class MainForm : Form
         _workMonitor.Items.Clear();
         foreach (var m in _monitors)
             _workMonitor.Items.Add(new WorkScreenChoice(m.StableKey,
-                $"{m.DisplayName} ({m.PositionLabel})"));
+                $"{m.ShownName} ({m.PositionLabel})"));
         var selected = _monitors.FirstOrDefault(m => m.StableKey == preferred)
             ?? _monitors.FirstOrDefault(m => m.IsPrimary) ?? _monitors.FirstOrDefault();
         if (selected != null)
@@ -671,48 +693,142 @@ internal partial class MainForm : Form
     private void UpdateNightSaver()
     {
         bool active = _nightSaver.Count > 0;
+        string workKey = (_workMonitor.SelectedItem as WorkScreenChoice)?.Key;
+        _bar.NightBrightnessPercent = _settings.NightBrightnessFor(workKey);
+        _bar.NightBrightness.Text = $"Work brightness: {_bar.NightBrightnessPercent}%";
+        _bar.NightBrightness.Enabled = !active && !_settingsWriteRunning && CanAdjustDisplays &&
+            workKey != null && !SettingsSaveFeedback.RequiresReopen(CurrentSettingsSaveState());
         _bar.SetNightSaverState(active);
         _nightButton.Enabled = _refreshButton.Enabled && (active || CanAdjustDisplays && _monitors.Count > 1);
-        _nightTrayItem.Text = _nightButton.Text;
-        _nightTrayItem.AccessibleDescription = _nightTrayItem.ToolTipText = _nightButton.AccessibleDescription;
+        _nightTrayItem.Text = InWords(_nightButton.Text, _nightSaver.Count > 0 ? "end" : "saver");
+        _nightTrayItem.AccessibleDescription = _nightTrayItem.ToolTipText = InWords(_nightButton.AccessibleDescription);
         _nightTrayItem.Enabled = _nightButton.Enabled;
         _workMonitor.Enabled = !active && _refreshButton.Enabled && CanAdjustDisplays;
     }
 
+    private void ChangeNightBrightness(string key, int percent)
+    {
+        if (_nightSaver.Count > 0 || percent < 0 || percent > 5 ||
+            !_monitors.Any(m => m.StableKey == key)) { UpdateNightSaver(); return; }
+        Persist("night brightness " + key, () =>
+        {
+            int? previous = _settings.Find(key)?.NightBrightnessPercent;
+            _ = SaveSettingsAsync(draft: new SettingsDraft(
+                () => _settings.SetNightBrightness(key, null, percent),
+                () => _settings.SetNightBrightness(key, null, previous),
+                "Saving Night saver brightness…", "Previous Night saver brightness retained.",
+                () => { UpdateNightSaver(); SetStatus("Night saver brightness saved for this display. Applies next time Night saver starts."); }));
+        });
+    }
+
+    private const string NightStart = "night start", NightEnd = "night end", ExitWish = "exit";
+    /// <summary>The work display somebody chose whose save is still under way.</summary>
+    private string _workWanted;
+    /// <summary>Night saver was ended and the light is back, but the record of it still has to be written.</summary>
+    private bool _nightEnding;
+
     private void ToggleNightSaver()
     {
+        if (_comfortSessionActive) return;
         if (!_refreshButton.Enabled) return;
         if (_nightSaver.Count > 0)
         {
-            _nightSaver.Restore(_monitors);
-            UpdateNightSaver();
-            SetStatus(_nightSaver.Count == 0
-                ? "Night saver ended. Saved brightness restored; any manual brightness choices were kept."
-                : "Some brightness restores are pending. Reconnect the displays and press End Night saver again.",
-                _nightSaver.Count == 0 ? StatusKind.Info : StatusKind.Warn);
+            EndNightSaver();
             return;
         }
+        AskNightSaver(null);
+    }
 
-        if (_workMonitor.SelectedItem is not WorkScreenChoice choice) return;
-        var work = _monitors.FirstOrDefault(m => m.StableKey == choice.Key);
-        int failed = _nightSaver.Start(_monitors, choice.Key);
-        if (failed < 0)
+    private void EndNightSaver()
+    {
+        _nightSaver.Restore(_monitors);
+        // The light is back already; only the record of it could not be written during another save.
+        _nightEnding = _nightSaver.Count > 0 && AfterSave(NightEnd, FinishNightSaver);
+        UpdateNightSaver();
+        if (_nightEnding) return;
+        if (_nightSaver.Count == 0) SetStatus("Night saver ended. Saved brightness restored; any manual brightness choices were kept.");
+        else Warn("warn.night.owed", "Some brightness restores are pending. Reconnect the displays and press End Night saver again.");
+    }
+
+    /// <summary>Close the record of an ended night. During a scan there is no display to close it for, so the scan does it when it is done.</summary>
+    private void FinishNightSaver()
+    {
+        if (!_nightEnding || _scanState == DisplayScanState.Reading) return;
+        EndNightSaver();
+    }
+
+    /// <summary>
+    /// Night saver was reached by pulling the cord through Night, which every display followed on the way.
+    /// The light from before that pull is the one to come back to.
+    /// </summary>
+    private void PullNightSaver()
+    {
+        if (_comfortSessionActive || _nightSaver.Count > 0) return;
+        AskNightSaver(_pull);
+    }
+
+    private void AskNightSaver(CordPull pull)
+    {
+        if ((_workWanted ?? (_workMonitor.SelectedItem as WorkScreenChoice)?.Key) is not { } key) return;
+        int generation = _generation;
+        if (!AfterSave(NightStart, () => StartNightSaver(key, generation, pull), toggle: true)) StartNightSaver(key, generation, pull);
+        else SetStatus(_afterSave.Any(a => a.What == NightStart) ? "Night saver starts as soon as settings are saved." : "Night saver will not start.");
+    }
+
+    private void StartNightSaver(string key, int generation, CordPull pull)
+    {
+        if (_nightSaver.Count > 0) return;
+        var work = _monitors.FirstOrDefault(m => m.StableKey == key);
+        if (work == null || generation != _generation || !CanAdjustDisplays)
         {
-            SetStatus("Restore your work screen before starting Night saver.", StatusKind.Warn);
+            Warn("warn.night.late", "The displays changed before Night saver could start, so nothing was changed. Start it again.");
             return;
         }
+        if (_blanker.IsBlanked(key) || _settings.ScreenBlankActiveFor(key))
+        {
+            Warn("warn.night.first", "Restore your work screen before starting Night saver.");
+            return;
+        }
+        Dictionary<string, int?> wayBack = null;
+        if (pull != null)
+        {
+            CatchUp(pull);
+            wayBack = _monitors.Where(m => m.SupportsBrightness).ToDictionary(m => m.StableKey, m => pull.Back.TryGetValue(m.StableKey, out var light) ? light.Raw : _worker.Trusted(m));
+            // Warmth is a tint of Windows, not a request to a display, and Night saver never changes it. So the pull's
+            // tint ends here, and is in the same file as the brightness to give back.
+            foreach (var c in _cards.Where(c => !c.IsDisposed && pull.Back.TryGetValue(c.Monitor.StableKey, out var light) && light.Kelvin != c.Monitor.Kelvin))
+                c.ApplyWarmth(pull.Back[c.Monitor.StableKey].Kelvin);
+            SaveSoon();
+        }
+        int failed = _nightSaver.Start(_monitors, key, wayBack);
+        // A screen Night saver could not take on has nobody else to bring it back from the pull.
+        bool back = pull == null || ReturnFromPull(pull);
+        if (pull is { Overtaken: false })
+        {
+            SetMode(back ? pull.Mode : null);
+            _deskMoment = back && pull.Cord is { } cord ? cord with
+            {
+                Asked = [.. cord.Asked.Select(a => pull.Seen.TryGetValue(a.Key, out var seen) ? a with { BrightnessAsk = seen.Brightness } : a)],
+            } : null;
+        }
+        _workMonitor.SelectedIndex = _monitors.IndexOf(work);
         UpdateNightSaver();
         int dark = _nightSaver.Count - (_nightSaver.WorkDim == NightWorkDim.Dimmed ? 1 : 0);
         string workState = _nightSaver.WorkDim switch
         {
-            NightWorkDim.Dimmed => $"{work.DisplayName}: {NightSaver.WorkBrightnessPercent}% brightness requested; check its card for confirmation.",
-            NightWorkDim.AlreadyDim => $"{work.DisplayName} is already at or below {NightSaver.WorkBrightnessPercent}% brightness and stays as it is.",
-            NightWorkDim.NotSaved => $"{work.DisplayName} stays unchanged: its brightness could not be saved for restoring.",
-            _ => $"{work.DisplayName} stays unchanged: it has no brightness control.",
+            NightWorkDim.Dimmed => $"{work.ShownName}: {_nightSaver.RequestedPercent}% brightness requested; check its card for confirmation.",
+            NightWorkDim.AlreadyDim => $"{work.ShownName} is already at or below {_nightSaver.RequestedPercent}% brightness and stays as it is.",
+            NightWorkDim.NoWayBack => $"{work.ShownName} stays unchanged: its present brightness is not known.",
+            NightWorkDim.NotSaved => $"{work.ShownName} stays unchanged: its brightness could not be saved for restoring.",
+            _ => $"{work.ShownName} stays unchanged: it has no brightness control.",
         };
-        SetStatus($"Night saver: {dark} screen(s) dark; {workState}" +
-            (failed > 0 ? $" {failed} screen(s) could not be blanked." : " Press End Night saver to go back."),
-            failed > 0 || _nightSaver.WorkDim is NightWorkDim.NotSaved or NightWorkDim.Unsupported ? StatusKind.Warn : StatusKind.Info);
+        string said = $"Night saver: {dark} screen(s) dark; {workState}" +
+            (failed > 0 ? $" {failed} screen(s) could not be blanked." : " Press End Night saver to go back.");
+        if (failed > 0) Warn("warn.night.some", said, failed);
+        else if (_nightSaver.WorkDim == NightWorkDim.NotSaved) Warn("warn.night.unsaved", said, work.DisplayName);
+        else if (_nightSaver.WorkDim == NightWorkDim.Unsupported) Warn("warn.night.fixed", said, work.DisplayName);
+        else if (_nightSaver.Untold.Count > 0) Warn("warn.night.unsure", said, string.Join(", ", _nightSaver.Untold));
+        else SetStatus(said);
     }
 
     private static int CountControls(Control root)
@@ -725,12 +841,12 @@ internal partial class MainForm : Form
     /// <summary>Load one card's optional controls on demand.</summary>
     private async void LoadFeaturesForCard(MonitorCard card)
     {
-        if (card == null || card.IsDisposed || card.Monitor.FeaturesLoaded) return;
+        if (_comfortSessionActive || card == null || card.IsDisposed || card.Monitor.FeaturesLoaded) return;
         int gen = _generation;
         var monitor = card.Monitor;
         card.BeginFeatureLoad();
 
-        await Task.Run(() => MonitorService.LoadFeatures(monitor));
+        await Task.Run(() => _host.LoadFeatures(monitor));
 
         if (IsDisposed || gen != _generation || card.IsDisposed) return;
         card.PopulateFeatures(expand: true);
@@ -765,16 +881,27 @@ internal partial class MainForm : Form
             s += "  Saved warmth requested. Check any card warnings.";
 
         if (reason != null) s = reason + "  " + s;
-        SetStatus(s, kind);
+        // The desk shows a screen without a control as such, so it needs no sentence about it.
+        if (kind == StatusKind.Warn) Warn("", s); else SetStatus(s);
     }
 
-    private void SetStatus(string text, StatusKind kind = StatusKind.Info)
+    private void SetStatus(string text) => ShowStatus(text, StatusKind.Info, "", []);
+
+    /// <summary>
+    /// A warning is written for two windows: the classic one in English, and the desk in the reader's own
+    /// language, from <paramref name="word"/> and its values. An empty word means the picture already shows it.
+    /// </summary>
+    private void Warn(string word, string text, params object[] values) => ShowStatus(text, StatusKind.Warn, word, values);
+
+    private void ShowStatus(string text, StatusKind kind, string word, object[] values)
     {
         if (IsDisposed) return;
-        if (InvokeRequired) { BeginInvoke(new Action(() => SetStatus(text, kind))); return; }
-        _materialStatus = text;
+        if (InvokeRequired) { BeginInvoke(new Action(() => ShowStatus(text, kind, word, values))); return; }
+        // A display without a name of its own is spoken of as "Screen 1", whoever wrote the sentence.
+        text = Monitor.Plain(text); values = [.. values.Select(v => v is string said ? NameOnDesk(said) : v)];
+        _materialStatus = text; _materialNote = word; _materialValues = string.Join("\n", values);
         _materialWarning = kind == StatusKind.Warn;
-        _status.Set(text, kind);
+        if (!ClassicUnseen) _status.Set(text, kind);
     }
 
     /// <summary>Raised on the worker thread when a write is refused.</summary>
@@ -800,8 +927,8 @@ internal partial class MainForm : Form
         }
 
         string detail = what.ToString().ToLowerInvariant() + " change";
-        SetStatus($"{name}: the {detail} could not be confirmed. " +
-                  "Check the screen or open Connection help on its card.", StatusKind.Warn);
+        Warn(what == DdcWorker.Feature.Brightness ? "" : "warn.write", $"{name}: the {detail} could not be confirmed. " +
+                  "Check the screen or open Connection help on its card.", m.ShownName, what == DdcWorker.Feature.Contrast ? "@contrast" : "@offers.it");
     }
 
     private void OnScreenBlankStateChanged(string key, bool blanked, bool brightnessRestored)
@@ -832,23 +959,23 @@ internal partial class MainForm : Form
         if (!blanked && brightnessRestored) _nightSaver.ForgetRestored(key);
         UpdateNightSaver();
         string name = card?.Monitor.DisplayName ?? "Screen";
-        SetStatus(blanked
-            ? $"{name}: temporarily blanked. Click that screen or use its shortcut to restore."
-            : brightnessRestored
-                ? $"{name}: screen and saved brightness restored."
-                : $"{name}: blackout removed, but brightness could not be restored yet. " +
-                  "Check the monitor connection, then use Restore screen or Refresh to retry.",
-            brightnessRestored ? StatusKind.Info : StatusKind.Warn);
+        // Going dark is reported with brightnessRestored false as well, and has always been said as a warning.
+        if (blanked) Warn("", $"{name}: temporarily blanked. Click that screen or use its shortcut to restore.");
+        else if (brightnessRestored) SetStatus($"{name}: screen and saved brightness restored.");
+        else Warn("warn.owed", $"{name}: blackout removed, but brightness could not be restored yet. " +
+            "Check the monitor connection, then use Restore screen or Refresh to retry.", name);
     }
 
     private void ToggleScreenBlank(MonitorCard card)
     {
+        if (_comfortSessionActive) return;
         if (card == null || card.IsDisposed)
         {
-            SetStatus("That display is no longer available.", StatusKind.Warn);
+            Warn("warn.gone", "That display is no longer available.");
             return;
         }
 
+        string key = card.Monitor.StableKey;
         if (_blanker.IsBlanked(card.Monitor.StableKey))
             _blanker.Restore(card.Monitor.StableKey);
         else if (_settings.ScreenBlankActiveFor(card.Monitor.StableKey))
@@ -856,12 +983,26 @@ internal partial class MainForm : Form
             if (!_blanker.RecoverInterruptedBlank(card.Monitor))
             {
                 card.ShowWriteFailure(DdcWorker.Feature.Brightness);
-                SetStatus($"{card.Monitor.DisplayName}: saved brightness recovery is still pending. " +
-                    "Check the monitor connection, then use Restore screen or Refresh to retry.", StatusKind.Warn);
+                Warn("warn.owed", $"{card.Monitor.DisplayName}: saved brightness recovery is still pending. " +
+                    "Check the monitor connection, then use Restore screen or Refresh to retry.", card.Monitor.ShownName);
             }
         }
+        else
+        {
+            string name = card.Monitor.DisplayName; int generation = _generation;
+            if (!AfterSave("blank " + key, () => BlankScreen(key, name, generation), toggle: true)) BlankScreen(key, name, generation);
+        }
+    }
+
+    private void BlankScreen(string key, string name, int generation)
+    {
+        if (_blanker.IsBlanked(key)) return; // Night saver got there first, and it is as dark as asked.
+        var card = generation == _generation ? _cards.FirstOrDefault(c => !c.IsDisposed && c.Monitor.StableKey == key) : null;
+        if (card == null) Warn("warn.blank.late", $"{name}: the displays changed before it could be blanked, so nothing was changed. Ask again.", name);
         else if (!_blanker.Blank(card.Monitor))
-            SetStatus($"{card.Monitor.DisplayName}: could not prepare the blackout window or save recovery data.", StatusKind.Warn);
+            Warn("warn.blank", $"{name}: could not prepare the blackout window or save recovery data.", name);
+        else if (card.Monitor.SupportsBrightness && _settings.Find(key)?.ScreenBlankBrightnessRaw == null)
+            Warn("warn.night.unsure", $"{name}: covered. Its brightness was left alone, because the present one is not known.", name);
     }
 
     private void ConfigureScreenBlankHotkey(MonitorCard card)
@@ -869,29 +1010,29 @@ internal partial class MainForm : Form
         if (card == null || card.IsDisposed) return;
         if (_settingsWriteRunning)
         {
-            SetStatus("Settings save pending. Retry the shortcut after it finishes.", StatusKind.Warn);
+            Warn("save.busy", "Settings save pending. Retry the shortcut after it finishes.");
             return;
         }
         string key = card.Monitor.StableKey;
         string name = card.Monitor.DisplayName;
         string current = _settings.ScreenBlankHotkeyFor(key);
-        using var dialog = new ScreenBlankHotkeyDialog(name, current);
+        using var dialog = new ScreenBlankHotkeyDialog(Monitor.Plain(name), current);
         if (dialog.ShowDialog(DialogOwner) != DialogResult.OK) return;
 
         string selected = dialog.SelectedShortcut ?? current;
-        ScreenBlankHotkey.TryParse(selected, out var selectedHotkey);
-        if (!string.IsNullOrEmpty(selected) &&
-            _cards.Any(c => c.Monitor.StableKey != key &&
-                ScreenBlankHotkey.TryParse(_settings.ScreenBlankHotkeyFor(c.Monitor.StableKey), out var other) &&
-                other.Modifiers == selectedHotkey.Modifiers &&
-                other.VirtualKey == selectedHotkey.VirtualKey))
+        if (ShortcutTaken(key, selected))
         {
-            SetStatus($"{selected} is already assigned to another monitor.", StatusKind.Warn);
+            Warn("shortcut.taken", $"{selected} is already assigned to another monitor.", selected);
             return;
         }
 
         RequestShortcutSave(key, name, selected);
     }
+
+    private bool ShortcutTaken(string key, string text) => ScreenBlankHotkey.TryParse(text, out var wanted) &&
+        _cards.Any(c => c.Monitor.StableKey != key &&
+            ScreenBlankHotkey.TryParse(_settings.ScreenBlankHotkeyFor(c.Monitor.StableKey), out var other) &&
+            other.Modifiers == wanted.Modifiers && other.VirtualKey == wanted.VirtualKey);
 
     private void RegisterScreenBlankHotkeys()
     {
@@ -912,8 +1053,8 @@ internal partial class MainForm : Form
             }
             else
             {
-                SetStatus($"Could not register {hotkey.Text} for {card.Monitor.DisplayName}; " +
-                          "another app may already use it.", StatusKind.Warn);
+                Warn("shortcut.held", $"Could not register {hotkey.Text} for {card.Monitor.DisplayName}; " +
+                          "another app may already use it.", hotkey.Text, card.Monitor.ShownName);
             }
         }
     }
@@ -953,6 +1094,7 @@ internal partial class MainForm : Form
     private void ApplyLevel(string name, string origin, bool scheduled = false)
     {
         if (!CanAdjustDisplays || _settings.PresetLevel(name) is not { } level) return;
+        if (!scheduled) TakeBack(what => what == NightStart);
         bool keepNightDim = scheduled && _cards.Any(c => KeepNightWorkDisplay(c.Monitor.StableKey));
         var targets = _cards.Where(c => CanApplyDeskPreset(c, scheduled)).ToArray();
         foreach (var c in targets)
@@ -962,6 +1104,8 @@ internal partial class MainForm : Form
         }
         SaveSoon();
         SetMode(keepNightDim ? null : level.Name);
+        _deskMoment = DeskLight.MomentOf(level.Name) is double late ? new(late, LightOf(targets)) : null;
+        ReadBackPanelsSoon();
 
         if (targets.Length == 0 && keepNightDim)
         {
@@ -987,10 +1131,12 @@ internal partial class MainForm : Form
     private void ApplyCustom(string origin, bool scheduled = false)
     {
         if (!CanAdjustDisplays) return;
+        if (!scheduled) TakeBack(what => what == NightStart);
         bool keepNightDim = scheduled && _cards.Any(c => KeepNightWorkDisplay(c.Monitor.StableKey));
         int restored = _cards.Count(c => CanApplyDeskPreset(c, scheduled) && c.RestoreCustom());
         SaveSoon();
         SetMode(restored == 0 || keepNightDim ? null : Presets.CustomName);
+        if (restored > 0) { _deskMoment = null; ReadBackPanelsSoon(); }
 
         SetStatus(origin + (restored == 0 && keepNightDim
             ? "Night saver's work display was kept unchanged; no Custom levels were requested."
@@ -1092,6 +1238,7 @@ internal partial class MainForm : Form
         // Re-showing must not revive an open request from before hiding.
         if (!Visible) _visibilityGeneration++;
         base.OnVisibleChanged(e);
+        if (Visible) CatchUpClassic();
     }
 
     protected override void OnResize(EventArgs e)
@@ -1252,6 +1399,7 @@ internal partial class MainForm : Form
     /// </summary>
     private void RevealWindow()
     {
+        TakeBack(what => what == ExitWish);
         if (_materialActive) { OpenMaterialWindow(); return; }
         Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
@@ -1260,14 +1408,28 @@ internal partial class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        bool waitForSave = _profileEditor?.IsSaving == true || _settingsWriteRunning;
+        // A comparison sheet that is not doing anything right now simply ends.
+        if (_comfort != null) EndComfort();
+        bool waitForSave = _profileEditor?.IsSaving == true || _estimateSaving || _settingsWriteRunning || _comfortSessionActive;
         if (waitForSave)
         {
             e.Cancel = true;
             _profileEditor?.ShowSavePending();
             _presetEditor?.ShowSavePending();
             _scheduleEditor?.ShowSavePending();
-            if (_settingsWriteRunning) SetStatus("Settings save pending. Wait before using Exit.", StatusKind.Warn);
+            bool leaving = _reallyClosing || !_settings.MinimiseToTray || e.CloseReason != CloseReason.UserClosing;
+            // A checkpoint follows every adjustment by about a second. Nobody chose that moment, and from the tray
+            // nobody would see a refusal, so leaving waits for it. A choice being saved is different: its outcome
+            // belongs on screen first.
+            if (leaving && _routineWrite && _settingsWriteRunning && _profileEditor?.IsSaving != true && _presetEditor?.IsSaving != true &&
+                _scheduleEditor?.IsSaving != true && !_estimateSaving && !_comfortSessionActive)
+            {
+                AfterSave(ExitWish, () => { _reallyClosing = true; Close(); });
+                SetStatus("LumenDeck closes as soon as settings are saved.");
+            }
+            else if (_settingsWriteRunning) Warn("warn.exit", "Settings save pending. Wait before using Exit.");
+            // Leaving is the opposite of going dark. What was only waiting to be written down is still written.
+            if (leaving) TakeBack(what => what == NightStart || what.StartsWith("blank ", StringComparison.Ordinal));
         }
         bool hideToTray = !e.Cancel && !_reallyClosing && _settings.MinimiseToTray && e.CloseReason == CloseReason.UserClosing;
         if (hideToTray)

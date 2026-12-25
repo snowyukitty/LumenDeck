@@ -5,7 +5,7 @@ internal partial class MainForm
     private DisplayScanView _scanView;
     private readonly List<ToolStripItem> _displayTrayCommands = new();
 
-    private bool CanAdjustDisplays => _scanState == DisplayScanState.Ready && _cards.Count > 0;
+    private bool CanAdjustDisplays => !_comfortSessionActive && _scanState == DisplayScanState.Ready && _cards.Count > 0;
 
     private void UpdateDisplayScanPresentation()
     {

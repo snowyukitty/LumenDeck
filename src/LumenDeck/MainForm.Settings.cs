@@ -3,6 +3,8 @@ namespace LumenDeck;
 internal partial class MainForm
 {
     private bool _settingsWriteRunning;
+    /// <summary>The running write is only a checkpoint of the present state. Nobody waits for its result.</summary>
+    private bool _routineWrite;
     private bool _settingsDirty;
     private long _settingsSaveRevision;
     private long? _settingsConfirmedRevision;
@@ -33,12 +35,56 @@ internal partial class MainForm
     /// </summary>
     private sealed record SettingsDraft(Action Install, Action Restore, string Saving, string Kept, Action Activated);
 
+    /// <summary>
+    /// Requests that need the settings file while an earlier write still holds it. A routine checkpoint
+    /// follows every adjustment and every scan, so without this a press that happened to land on one was
+    /// refused: Night saver could not write down the way back, and so did not start.
+    /// A waiting request holds what was asked for: the screen, the values and the scan of that moment. In its
+    /// turn it does exactly that, or nothing and says so. It must never look up the present state to fill a gap.
+    /// </summary>
+    private readonly List<(string What, Action Do)> _afterSave = [];
+
+    /// <summary>True when the request now waits for the running write. A repeated toggle takes the first one back.</summary>
+    private bool AfterSave(string what, Action act, bool toggle = false)
+    {
+        if (!_settingsWriteRunning) return false;
+        if (_afterSave.RemoveAll(a => a.What == what) == 0 || !toggle) _afterSave.Add((what, act));
+        return true;
+    }
+
+    /// <summary>A newer wish that says the opposite takes a waiting one back.</summary>
+    private bool TakeBack(Func<string, bool> what) => _afterSave.RemoveAll(a => what(a.What)) > 0;
+
+    /// <summary>
+    /// Writes one accepted choice, now or right after the running write. <paramref name="write"/> already holds
+    /// the choice, so a window that is hidden meanwhile, or a new scan, changes nothing about it.
+    /// </summary>
+    private void Persist(string what, Action write)
+    {
+        void Go()
+        {
+            if (SettingsSaveFeedback.RequiresReopen(CurrentSettingsSaveState())) Warn(SettingsFailureWord(), SettingsFailureAdvice());
+            else write();
+        }
+        if (!AfterSave(what, Go)) Go();
+    }
+
+    private void RunAfterSave()
+    {
+        while (_afterSave.Count > 0 && !_settingsWriteRunning && !IsDisposed && !Disposing && !_reallyClosing)
+        {
+            var next = _afterSave[0].Do;
+            _afterSave.RemoveAt(0);
+            next();
+        }
+    }
+
     private void RequestShortcutSave(string key, string name, string wanted)
     {
         if (_reallyClosing || IsDisposed || Disposing) return;
         if (_settingsWriteRunning)
         {
-            SetStatus("Settings save pending. Retry the shortcut after it finishes.", StatusKind.Warn);
+            Warn("save.busy", "Settings save pending. Retry the shortcut after it finishes.");
             return;
         }
         _ = SaveSettingsAsync(shortcut: new ShortcutChange(key, name, _settings.ScreenBlankHotkeyFor(key), wanted));
@@ -56,6 +102,7 @@ internal partial class MainForm
         ShortcutChange shortcut = null, SettingsDraft draft = null)
     {
         _settingsWriteRunning = true;
+        _routineWrite = preference == null && shortcut == null && draft == null;
         _settingsDirty = false;
         long capturedRevision = _settingsSaveRevision;
         bool previous = preference switch
@@ -83,6 +130,7 @@ internal partial class MainForm
                 draft?.Restore();
             }
             SynchronizePreferences();
+            UpdateNightSaver();
             if (preference.HasValue) SetStatus("Saving preference. Previous preference remains active.");
             if (shortcut != null) SetStatus("Saving shortcut. Previous shortcut remains active.");
             if (draft != null) SetStatus(draft.Saving);
@@ -112,10 +160,11 @@ internal partial class MainForm
         if (IsDisposed || Disposing || _reallyClosing) return result;
         RecordSettingsSave(result, capturedRevision);
         SynchronizePreferences();
+        UpdateNightSaver();
         if (result != SettingsSaveResult.Saved)
-            SetStatus(SettingsFailureAdvice() + (preference.HasValue ? " Previous preference remains active."
+            Warn(SettingsFailureWord(), SettingsFailureAdvice() + (preference.HasValue ? " Previous preference remains active."
                 : shortcut != null ? " Previous shortcut remains active."
-                : draft?.Kept ?? ""), StatusKind.Warn);
+                : draft?.Kept ?? ""));
         else if (preference.HasValue)
             SetStatus(preference.Value switch
             {
@@ -134,15 +183,15 @@ internal partial class MainForm
             bool connected = _cards.Any(c => c.Monitor.StableKey == shortcut.Key);
             bool active = string.IsNullOrEmpty(shortcut.Wanted) ||
                 _screenBlankHotkeys.Values.Any(c => c.Monitor.StableKey == shortcut.Key);
-            SetStatus(string.IsNullOrEmpty(shortcut.Wanted) ? "Screen-blank shortcut cleared."
-                : !connected ? "Shortcut saved. Reconnect the display to use it."
-                : active ? $"{shortcut.Wanted} now toggles the display's reversible blackout."
-                : $"{shortcut.Wanted} was saved, but Windows refused registration; another app may use it.",
-                string.IsNullOrEmpty(shortcut.Wanted) || connected && active ? StatusKind.Info : StatusKind.Warn);
+            if (string.IsNullOrEmpty(shortcut.Wanted)) SetStatus("Screen-blank shortcut cleared.");
+            else if (!connected) Warn("shortcut.later", "Shortcut saved. Reconnect the display to use it.");
+            else if (active) SetStatus($"{shortcut.Wanted} now toggles the display's reversible blackout.");
+            else Warn("shortcut.held", $"{shortcut.Wanted} was saved, but Windows refused registration; another app may use it.", shortcut.Wanted, shortcut.Name);
         }
         else draft?.Activated();
         // Capture again only after completion, so queued ordinary saves cannot
         // write the old preference or a pre-checkpoint recovery record later.
+        RunAfterSave();
         if (_settingsDirty) RequestSettingsSave();
         return result;
     }
@@ -155,13 +204,13 @@ internal partial class MainForm
         // monitors while the modal editor's message loop is running.
         var cards = _cards.Where(c => !c.IsDisposed).ToList();
         var displays = cards.Where(c => c.Monitor.SupportsBrightness)
-            .Select(c => new PresetPreviewDisplay(c.Monitor.DisplayName, PanelDatabase.For(c.Monitor),
+            .Select(c => new PresetPreviewDisplay(c.Monitor.ShownName, PanelDatabase.For(c.Monitor),
                 PanelDatabase.HasUserProfile(c.Monitor)))
             .ToArray();
         var context = new PresetEditorContext(_settings.PresetLevels, displays, cards.Count - displays.Length, CapturePresetSource());
         try
         {
-            using var editor = _host.CreatePresetEditor(context, SavePresetLevelsAsync);
+            using var editor = _host.CreatePresetEditor(context, levels => InTurn(() => SavePresetLevelsAsync(levels)));
             _presetEditor = editor;
             if (editor.ShowDialog(DialogOwner) != DialogResult.OK && !_reallyClosing && !IsDisposed)
                 SetStatus("Preset targets closed. Targets and displays were not changed.");
@@ -255,7 +304,7 @@ internal partial class MainForm
 
     private void UpdateSettingsSaveFeedback()
     {
-        if (_preferencesMenu == null || _bar == null || IsDisposed || Disposing) return;
+        if (_preferencesMenu == null || _bar == null || IsDisposed || Disposing || ClassicUnseen) return;
         var state = CurrentSettingsSaveState();
         _preferencesMenu.SetSaveState(state);
         bool attention = _settingsSaveOutcome.HasValue && _settingsSaveOutcome != SettingsSaveResult.Saved;

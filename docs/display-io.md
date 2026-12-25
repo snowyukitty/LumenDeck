@@ -88,6 +88,15 @@ Matching DDC readback updates both; a mismatch preserves the request and records
 actual read value. An accepted WMI write has no matching readback and stays unconfirmed,
 including restoration. Superseded request completions cannot update snapshots.
 ClearPending clears the observation generation during discovery replacement.
+WaitingBehind names the monitor being served while another one's request is still in
+the queue. The desk window says such a screen is waiting its turn, not unanswered.
+
+### Follow-up: one queue per monitor
+
+One thread serves every monitor in turn, so a slow one delays the others. On the
+synthetic transport, a monitor that needs 1.5 seconds per call held a healthy one up
+for as much as 1.6 seconds. A queue per monitor would remove that wait. The same
+worker carries Night saver, blackout and recovery, so it is a change of its own.
 
 The GUI's disposed-with-card timer only reads this state. The existing failure event
 and persistent notice remain separate, so later requests do not erase failure history.

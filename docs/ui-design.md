@@ -1,14 +1,12 @@
 # Native desk remote
 
 The primary sequence is screen identity, supported adjustment, observed result,
-and recovery. The default WPF material presentation shares the existing WinForms
+and recovery. The default WPF [desk window](material-interface.md) shares the existing WinForms
 controller, Core/GUI/CLI boundary, tray and restoration logic. Existing brand assets
-are unchanged. See [functional material interface](material-interface.md) for the
-current architecture, controls, saved finishes and verification boundaries.
+are unchanged. Its guide covers the architecture, controls and verification boundaries.
 
-The isolated [native material study](../experiments/MaterialStudy/README.md) records
-the earlier design experiment. Production implementation lives in
-`src/LumenDeck.Material` and `MainForm.Material.cs`.
+The implementation lives in
+`src/LumenDeck.Material`, `MainForm.Material.cs` and `MainForm.Desk.cs`.
 
 The sections below describe the retained **classic panel**, available in Settings
 and for advanced controls. They are not claims of feature-for-feature WPF keyboard
@@ -111,11 +109,10 @@ secondary commands. Review the same viewport after an adjustment, not just its
 initial state. The staggered three-display fixture checks proportional geometry,
 compact readouts and visible per-display presets at native 125% and 150% scaling.
 
-The source-bound capture procedure and actual-size review are in [showcase](showcase.md).
 100/150/200% fixture renders replay native DPI layout and explicitly scale fonts for
 the isolated 96-DPI HDC. They are simulated DPI proofs, not a claim of physical monitor
 acceptance. Native crossing checks use the host's available monitor scaling and
-remain separate; the current checkpoint exercised 125% and 150%.
+remain separate.
 
 ## Windows material
 

@@ -50,8 +50,29 @@ internal static partial class Program
         if (!release.Wait(5000)) throw new TimeoutException("Fake transport barrier was not released.");
     }
 
+    /// <summary>A request that has not left yet names the display it waits behind, and only while that is true.</summary>
+    private static void CheckWaitingBehind()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        Monitor slow = new() { StableKey = "queue-slow", SupportsBrightness = true, BrightnessMax = 100, Brightness = 50 }, next = new() { StableKey = "queue-next", SupportsBrightness = true, BrightnessMax = 100, Brightness = 50 };
+        var transport = new FakeDdcTransport();
+        transport.OnWrite = (m, feature, _, value) => { if (m == slow) Pause(entered, release); transport.Hardware[(m, feature)] = value; return true; };
+        using var worker = new DdcWorker(transport);
+        Assert(worker.WaitingBehind(next, DdcWorker.Feature.Brightness) == null, "nobody waits on an idle worker");
+        worker.Set(slow, DdcWorker.Feature.Brightness, 20); WaitFor(entered, "slow display is being written");
+        Assert(worker.WaitingBehind(next, DdcWorker.Feature.Brightness) == null, "a display nobody asked is not waiting");
+        worker.Set(next, DdcWorker.Feature.Brightness, 30); worker.Set(slow, DdcWorker.Feature.Brightness, 25);
+        Assert(worker.WaitingBehind(next, DdcWorker.Feature.Brightness) == slow, "a queued request names the display in front of it");
+        Assert(worker.WaitingBehind(slow, DdcWorker.Feature.Brightness) == null, "a display does not wait behind itself");
+        Assert(worker.Observe(next, DdcWorker.Feature.Brightness).Kind == DdcWorker.ObservationKind.Pending, "waiting its turn is still pending, never confirmed");
+        release.Set(); WaitIdle(worker);
+        Assert(worker.WaitingBehind(next, DdcWorker.Feature.Brightness) == null && transport.Hardware[(next, DdcWorker.Feature.Brightness)] == 30 &&
+            transport.Hardware[(slow, DdcWorker.Feature.Brightness)] == 25, "the turn comes and both newest requests arrive");
+    }
+
     private static void CheckDdcWorker()
     {
+        CheckWaitingBehind();
         CheckReadbackSupersession(true);
         CheckReadbackSupersession(false);
         CheckReadbackSupersession(false, true);

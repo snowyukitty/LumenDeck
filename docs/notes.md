@@ -64,7 +64,30 @@ reading perfectly as "black level is raised, fix it" — while its own capabilit
 string listed none of them. A different monitor beside it *does* implement them,
 so nothing in the output distinguishes the real reading from the invented one.
 
-Read the capability string first and only act on codes it advertises.
+For automatic discovery, read the capability string first and only offer codes
+it advertises. A targeted diagnostic exception needs independent evidence and
+must not silently become a writable control.
+
+## An omitted sharpness control can be readable but ignore writes
+
+A blurred desktop can come from the monitor's own image processing while its menu
+looks sharp. Check the Sharpness setting there early; do not keep changing colour or
+contrast to address an edge-clarity problem.
+
+One monitor left standard Sharpness (`0x87`) out of its capability string, yet
+answered reads of it with the right value. Writes were accepted and ignored, both
+through Windows Dxva2 and through standard DDC/CI over I2C. A correct read justifies a
+reversible test, not a support claim, so no generic control was added.
+
+A vendor's own command line can reach more, and has the same traps. A command in its
+general manual may be missing for a given model. A set request can report success while
+the next reads still return the old value. A value that reads 50 can have a writable
+range of 0 to 20. Treat a set response as an acknowledgement, never as verification,
+and do not guess a conversion between two scales. Changing a picture mode also changes
+the brightness and contrast that belong to it, so read those again afterwards.
+
+Firmware capability model strings are not sufficient hardware identity; retain
+EDID matching and the existing warning about copied family firmware below.
 
 ## Working set cannot tell a leak from an allocator
 
@@ -289,4 +312,4 @@ selection for desks whose centre monitor differs. New displays stay visible
 after a topology change rather than joining an old blackout automatically.
 Hardware-free tests establish the software ownership rules; real-panel
 acceptance and energy measurements remain separate evidence. See
-[the checkpoint](checkpoint.md) and [the acceptance checklist](../test/README.md#manual-night-desk-acceptance).
+[the acceptance checklist](../test/README.md#manual-night-desk-acceptance).

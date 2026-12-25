@@ -78,7 +78,7 @@ internal sealed class LayoutMap : Control
         if (index >= 0 && index < _monitors.Count)
         {
             var m = _monitors[index];
-            text = $"Display {index + 1} · " + (string.IsNullOrWhiteSpace(m.PositionLabel) ? m.DisplayName : $"{m.DisplayName} ({m.PositionLabel})");
+            text = $"Display {index + 1} · " + (string.IsNullOrWhiteSpace(m.PositionLabel) ? m.ShownName : $"{m.ShownName} ({m.PositionLabel})");
         }
         _caption.Text = _caption.AccessibleName = text;
     }
@@ -131,9 +131,9 @@ internal sealed class LayoutMap : Control
             {
                 // WordBreak can silently clip a word wider than a portrait tile.
                 // Wrap only when every word fits; otherwise use a single ellipsis.
-                bool wordsFit = m.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                bool wordsFit = m.ShownName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     .All(word => TextRenderer.MeasureText(word, Font, Size.Empty, TextFormatFlags.NoPrefix).Width <= r.Width - 14);
-                TextRenderer.DrawText(g, m.DisplayName, Font,
+                TextRenderer.DrawText(g, m.ShownName, Font,
                     new Rectangle(r.X + 7, upper.Bottom, r.Width - 14, r.Bottom - upper.Bottom - 5), Theme.Ink,
                     TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter |
                     (wordsFit ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine));
@@ -264,7 +264,7 @@ internal sealed class LayoutMap : Control
         private readonly Monitor _monitor;
         private int Index => _owner._monitors.IndexOf(_monitor);
         public DisplayAccessible(LayoutMap owner, int index) { _owner = owner; _monitor = owner._monitors[index]; }
-        public override string Name { get => string.IsNullOrWhiteSpace(_monitor.PositionLabel) ? _monitor.DisplayName : $"{_monitor.DisplayName} ({_monitor.PositionLabel})"; set { } }
+        public override string Name { get => string.IsNullOrWhiteSpace(_monitor.PositionLabel) ? _monitor.ShownName : $"{_monitor.ShownName} ({_monitor.PositionLabel})"; set { } }
         public override AccessibleRole Role => AccessibleRole.ListItem;
         public override AccessibleObject Parent => _owner.AccessibilityObject;
         public override Rectangle Bounds

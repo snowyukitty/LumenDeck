@@ -31,10 +31,8 @@ internal static class Program
         if (!isFirst)
         {
             if (InstanceActivation.RequestAsync().GetAwaiter().GetResult()) return 0;
-            MessageBox.Show(
-                "LumenDeck is already running, but its window could not be opened.\n\n" +
-                "Use its notification-area icon, or try again once startup finishes. " +
-                "If the copies have different permissions, use the original copy's tray menu.",
+            // 1.0.0 cannot answer the request. Somebody who just unpacked a newer copy meets this first.
+            MessageBox.Show(new Material.Words(AppSettings.Load().DeskLanguage)["running"],
                 "LumenDeck", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }

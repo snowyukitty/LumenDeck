@@ -60,5 +60,4 @@ maintained by one person, so before reporting anything, check
 than the one you are running. To identify your build, use Settings > About
 LumenDeck > Copy version if available, `lumendeck-cli --version`, or name the
 release you downloaded. Detailed diagnostics are not needed just to identify a
-version. The current source and local development candidates can include
-features that are not in a published download.
+version.

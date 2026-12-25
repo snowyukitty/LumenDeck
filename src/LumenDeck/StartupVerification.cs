@@ -113,12 +113,32 @@ internal static class StartupVerification
     private sealed class MaterialProbeHost : LumenDeck.Material.IMaterialHost
     {
         public LumenDeck.Material.MaterialSnapshot Capture() => new(1, "", [], false,
-            "Synthetic package verification", false, false, false, "", "smoke", "solid", false,
+            "Synthetic package verification", false, false, false, "", false,
             false, false, false, false, "No settings accessed", "");
         public void Execute(LumenDeck.Material.MaterialAction action, string key, int generation, int value = 0) =>
             throw new InvalidOperationException("The package probe cannot execute product actions.");
         public void CloseRequested() { }
         public void MinimiseRequested() { }
         public void VisibilityChanged() { }
+
+        // The sheets belong to the product too. The probe only draws the window.
+        private static InvalidOperationException Refuse() => new("The package probe cannot open an editor.");
+        public LumenDeck.Material.MaterialLevels OpenLevels() => throw Refuse();
+        public Task<LumenDeck.Material.MaterialSave> SaveLevels(IReadOnlyList<LumenDeck.Material.MaterialLevel> levels) => throw Refuse();
+        public IReadOnlyList<LumenDeck.Material.MaterialTime> OpenSchedule() => throw Refuse();
+        public LumenDeck.Material.MaterialOutlook Outlook(IReadOnlyList<LumenDeck.Material.MaterialTime> times) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialSave> SaveSchedule(bool on, IReadOnlyList<LumenDeck.Material.MaterialTime> times) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialEstimate> OpenEstimate(string key, int generation) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialSave> SaveEstimate(LumenDeck.Material.MaterialEstimate opened, int peak, int floor, bool measured, string note, bool remove) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialComfort> OpenComfort(string key, int generation) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialComfort> Comfort(LumenDeck.Material.MaterialComfortStep step, string picture = "") => throw Refuse();
+        public void CloseComfort() { }
+        public Task<IReadOnlyList<LumenDeck.Material.MaterialOffer>> LoadOffers(string key, int generation) => throw Refuse();
+        public void SetOffer(string key, int generation, int code, int value) => throw Refuse();
+        public string ShortcutText(int virtualKey, bool control, bool alt, bool shift) => throw Refuse();
+        public Task<LumenDeck.Material.MaterialSave> SaveShortcut(string key, int generation, string text) => throw Refuse();
+        public string Version => "";
+        public string Build => "";
+        public string Report() => throw Refuse();
     }
 }

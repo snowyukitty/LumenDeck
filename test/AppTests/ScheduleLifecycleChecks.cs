@@ -95,7 +95,7 @@ internal static partial class Program
         {
             try
             {
-                if (timeout.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException("Schedule editor scenario did not settle");
+                if (timeout.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException($"Schedule editor scenario did not settle: stage {stage}, editor {(fixture.ScheduleEditor is { IsDisposed: false } e ? $"open, saving {e.IsSaving}, says: {string.Join(" / ", Controls(View()).OfType<Label>().Select(l => l.Text))}" : "closed")}, settings write running {Private<bool>(fixture.Form, "_settingsWriteRunning")}");
                 var editor = fixture.ScheduleEditor;
                 if (stage == 0 && editor?.Visible == true)
                 {
@@ -107,7 +107,9 @@ internal static partial class Program
                     Check();
                     stage = 1;
                 }
-                else if (stage == 1 && fixture.Transport.Writes == 5)
+                else if (stage == 1 && fixture.Transport.Writes == 5 &&
+                    // The failure below is meant for the schedule, not for the checkpoint this request leaves behind.
+                    !Private<System.Windows.Forms.Timer>(fixture.Form, "_saveTimer").Enabled && !Private<bool>(fixture.Form, "_settingsWriteRunning"))
                 {
                     Assert(Preview().StartsWith("Now: Evening (since 18:00)") && Preview().Contains("Evening was already requested"),
                         "a period requested while the editor is open refreshes its preview instead of being promised twice");
@@ -164,5 +166,46 @@ internal static partial class Program
         PumpUntil(() => refresh.IsCompleted, "scan after enabling");
         Requested(6, 60, "Night", "the scan completed after enabling");
         Assert(AppSettings.Load(fixture.SettingsPath).Schedule.Enabled, "the confirmed schedule is the one on disk");
+        CheckEditorSaveDuringCheckpoint(directory);
+    }
+
+    /// <summary>
+    /// A routine write follows every adjustment by about a second. Save pressed on one of the classic editors at
+    /// that moment used to be refused, and the dialog stayed open and asked for another press.
+    /// </summary>
+    private static void CheckEditorSaveDuringCheckpoint(string directory)
+    {
+        foreach (bool schedule in new[] { true, false })
+        {
+            using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim(true);
+            using var fixture = new Fixture(directory, writeSettings: write => { entered.Set(); return release.Wait(15000) ? write() : SettingsSaveResult.Failed; });
+            Checkpoint(fixture);
+            string name = schedule ? "schedule" : "preset targets"; Form Open() => schedule ? fixture.ScheduleEditor : fixture.PresetEditor;
+            bool Saving() => schedule ? fixture.ScheduleEditor.IsSaving : fixture.PresetEditor.IsSaving;
+            int stage = 0; Exception failure = null; var clock = Stopwatch.StartNew(); using var timer = new System.Windows.Forms.Timer { Interval = 15 };
+            timer.Tick += (_, _) =>
+            {
+                try
+                {
+                    if (clock.Elapsed > TimeSpan.FromSeconds(12)) throw new TimeoutException($"{name}: stage {stage}, saving {Saving()}, says: {string.Join(" / ", Controls(Open()).OfType<Label>().Select(l => l.Text))}");
+                    if (stage == 0 && Open() is { Visible: true } editor)
+                    {
+                        entered.Reset(); release.Reset(); RequestSettings(fixture); Assert(entered.Wait(5000), "a routine write is under way");
+                        if (schedule) Controls(editor).OfType<CheckBox>().Single(c => c.AccessibleName == "Change presets automatically").Checked = true;
+                        Controls(editor).OfType<FlatButton>().Single(b => b.Text.StartsWith("Save ")).PerformClick(); stage = 1; clock.Restart();
+                    }
+                    else if (stage == 1 && clock.ElapsedMilliseconds > 120)
+                    {
+                        Assert(Saving() && !fixture.Settings.Schedule.Enabled, $"the {name} wait for the routine write instead of being refused"); release.Set(); stage = 2;
+                    }
+                }
+                catch (Exception ex) { failure = ex; release.Set(); timer.Stop(); if (Open() is { IsDisposed: false } open) { open.DialogResult = DialogResult.Cancel; open.Dispose(); } }
+            };
+            timer.Start(); var menu = Private<PreferencesMenu>(fixture.Form, "_preferencesMenu").Items.OfType<ToolStripMenuItem>();
+            menu.Single(i => i.Text == (schedule ? "Preset schedule…" : "Preset targets…")).PerformClick(); timer.Stop();
+            if (failure != null) throw new InvalidOperationException("Save during a routine write failed", failure);
+            Assert(stage == 2 && Open().DialogResult == DialogResult.OK, $"and one press on Save closes the {name} dialog"); SettleSettings(fixture);
+            if (schedule) Assert(AppSettings.Load(fixture.SettingsPath).Schedule.Enabled, "with the schedule on disk");
+        }
     }
 }

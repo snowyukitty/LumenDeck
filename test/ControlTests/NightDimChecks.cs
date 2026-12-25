@@ -202,6 +202,71 @@ internal static partial class Program
         Assert(transport.Writes.Count == writes, "no dimming write happens without a saved way back");
         Assert(AppSettings.Load(path) is { } reloaded && reloaded.Find(work.StableKey).NightDimBrightnessPercent == null,
             "a cleared marker reloads cleared");
+
+        settings.SetNightBrightness(work.StableKey, "work", 0);
+        Assert(settings.Save() && AppSettings.Load(path).NightBrightnessFor(work.StableKey) == 0 &&
+            settings.NightBrightnessFor(side.StableKey) == 5,
+            "zero cap persists by identity without changing another display's default");
+        work.BrightnessMin = 20;
+        work.BrightnessMax = 220;
+        work.Brightness = 80;
+        restarted.Start(desk, work.StableKey);
+        WaitFor(() => transport.Hardware[(work, DdcWorker.Feature.Brightness)] == 20,
+            "zero percent requests the actual hardware minimum, including a nonzero raw floor");
+        Assert(restarted.RequestedPercent == 0 && settings.Find(work.StableKey).NightDimBrightnessRaw == 80,
+            "the zero cap retains the same original-brightness recovery record");
+        restarted.Restore(desk);
+        Assert(transport.Hardware[(work, DdcWorker.Feature.Brightness)] == 80,
+            "ending a minimum-brightness session restores the original value");
+        work.Brightness = 20;
+        quiet = transport.Writes.Count(w => w.Monitor == work);
+        restarted.Start(desk, work.StableKey);
+        Assert(restarted.WorkDim == NightWorkDim.AlreadyDim && transport.Writes.Count(w => w.Monitor == work) == quiet,
+            "an already-minimum display is never brightened or rewritten");
+        restarted.Restore(desk);
+        settings.Find(work.StableKey).NightBrightnessPercent = -100;
+        Assert(settings.NightBrightnessFor(work.StableKey) == 0, "negative hand-edited caps stay at the hardware minimum");
+        settings.Find(work.StableKey).NightBrightnessPercent = 100;
+        Assert(settings.NightBrightnessFor(work.StableKey) == 5, "hand-edited caps cannot raise the Night saver ceiling");
+        settings.SetNightBrightness(work.StableKey, "work", null);
+        Assert(settings.NightBrightnessFor(work.StableKey) == 5, "removing an override returns to the original default");
+    }
+
+    /// <summary>The light to give back is handed over and written down. Only the dim value is ever sent.</summary>
+    private static void CheckNightWayBack(string directory)
+    {
+        string path = Path.Combine(directory, "night-way-back.json"); var settings = new AppSettings(path); var transport = new FakeDdcTransport();
+        using var worker = new DdcWorker(transport, 0); using var blanker = new ScreenBlanker(settings, worker, (_, _, _) => { });
+        var night = new NightSaver(blanker, settings, worker);
+        using var work = Display("way-work"); using var side = Display("way-side"); using var lost = Display("way-lost");
+        Monitor[] desk = [work, side, lost];
+        foreach (var m in desk) { m.SupportsBrightness = true; m.BrightnessMax = 100; m.Brightness = 20; }
+        var recorded = new Dictionary<Monitor, int?>();
+        transport.OnWrite = (monitor, feature, _, value) =>
+        {
+            lock (recorded) if (!recorded.ContainsKey(monitor)) recorded[monitor] = AppSettings.Load(path).Find(monitor.StableKey) is { } e ? e.NightDimBrightnessRaw ?? e.ScreenBlankBrightnessRaw : null;
+            transport.Hardware[(monitor, feature)] = value; return true;
+        };
+        Assert(night.Start(desk, work.StableKey, new Dictionary<string, int?> { [work.StableKey] = 80, [side.StableKey] = 70, [lost.StableKey] = null }) == 0 && night.WorkDim == NightWorkDim.Dimmed,
+            "Night saver starts with the light to give back as data");
+        WaitFor(() => worker.Idle, "dim requests");
+        Assert(transport.Writes.All(w => w.Monitor == work && w.Value == 5 || w.Monitor == side && w.Value == 0) && recorded[work] == 80 && recorded[side] == 70,
+            "only the dim values are sent, and the light to give back is on disk before them");
+        Assert(night.Untold.SequenceEqual([lost.DisplayName]) && blanker.IsBlanked(lost.StableKey) && lost.Brightness == 20,
+            "a display whose light nobody knows is covered but not dimmed, and named");
+        night.Restore(desk);
+        Assert(work.Brightness == 80 && side.Brightness == 70 && lost.Brightness == 20 && !transport.Writes.Any(w => w.Monitor == lost) && night.Count == 0,
+            "each display gets its own light back, and an unknown one is left alone");
+
+        int quiet = transport.Writes.Count;
+        Assert(night.Start([work], work.StableKey, new Dictionary<string, int?> { [work.StableKey] = null }) == 0 && night.WorkDim == NightWorkDim.NoWayBack && night.Count == 0 && transport.Writes.Count == quiet,
+            "a work display without a known light is not dimmed either");
+        // The way down can already have reached the dim level. The way back is owed all the same.
+        work.Brightness = 3; using var fresh = new DdcWorker(transport, 0); using var other = new ScreenBlanker(settings, fresh, (_, _, _) => { }); var low = new NightSaver(other, settings, fresh);
+        Assert(low.Start([work], work.StableKey, new Dictionary<string, int?> { [work.StableKey] = 80 }) == 0 && AppSettings.Load(path).Find(work.StableKey).NightDimBrightnessRaw == 80 && transport.Writes.Count == quiet,
+            "a display that is already dim is not touched, but its earlier light is recorded");
+        low.Restore([work]);
+        Assert(work.Brightness == 80, "and given back");
     }
 
     private static void WaitFor(Func<bool> condition, string name)

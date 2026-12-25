@@ -64,7 +64,7 @@ internal sealed class PresetEditorView : UserControl
             : "Previews use the displays connected when this window opened. They are estimates, not measurements."));
         var capture = _context.Capture;
         Add(Copy(capture?.Available == true
-            ? $"Use this display: {capture.DisplayName} · estimated {capture.Nits} nits / {capture.Kelvin} K. " +
+            ? $"Use this display: {Monitor.Plain(capture.DisplayName)} · estimated {capture.Nits} nits / {capture.Kelvin} K. " +
               "Snapshot at opening; copies a draft only. Review other displays' estimates before saving."
             : "Use this display is unavailable. " + (capture?.UnavailableReason ??
               "Select a display with a readable brightness value, then reopen this editor.")));
@@ -93,7 +93,7 @@ internal sealed class PresetEditorView : UserControl
             var copy = new FlatButton("Use this display") { Width = 148, Enabled = capture?.Available == true,
                 AccessibleName = $"Use this display for {builtIn.Name}" };
             copy.AccessibleDescription = capture?.Available == true
-                ? $"Copy {capture.DisplayName}'s captured estimated {capture.Nits} nits and {capture.Kelvin} K into {builtIn.Name}. Nothing is saved or applied."
+                ? $"Copy {Monitor.Plain(capture.DisplayName)}'s captured estimated {capture.Nits} nits and {capture.Kelvin} K into {builtIn.Name}. Nothing is saved or applied."
                 : capture?.UnavailableReason ?? "No usable selected-display snapshot. Select a display and reopen this editor.";
             var reset = new FlatButton("Reset this mode") { Width = 146, AccessibleName = $"Reset {builtIn.Name} to defaults",
                 AccessibleDescription = $"Fill only {builtIn.Name} with {builtIn.Nits} nits and {builtIn.Kelvin} K. Save targets to keep the change." };

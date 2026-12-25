@@ -21,7 +21,7 @@ internal static class DisplaySupport
             : monitor.SupportsBrightness
                 ? "Brightness responded; contrast did not. A working brightness slider does not mean the panel exposes every control."
                 : "Brightness did not respond during the last scan. For an external monitor, check its menu and connection; for a built-in panel, check Windows brightness support. This does not prove DDC/CI is disabled.";
-        string name = monitor.DisplayName + (string.IsNullOrWhiteSpace(monitor.PositionLabel) ? "" : $" ({monitor.PositionLabel})");
+        string name = monitor.ShownName + (string.IsNullOrWhiteSpace(monitor.PositionLabel) ? "" : $" ({monitor.PositionLabel})");
         return new(name, availability, guidance, needsHelp);
     }
 

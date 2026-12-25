@@ -10,6 +10,11 @@ internal sealed class DeskCommandBar : Panel
     private int _heightLimit;
     private int _heightLimitLogical;
     private bool _nightActive;
+    internal int NightBrightnessPercent = NightSaver.WorkBrightnessPercent;
+    public FlatButton NightBrightness { get; } = new("Work brightness: 5%")
+    { Width = 170, AccessibleName = "Night saver work brightness" };
+    internal ContextMenuStrip NightBrightnessMenu { get; } = new();
+    public event Action<int> NightBrightnessPicked;
     private readonly FlatButton _expand = new("Desk actions…") { Width = 120, Quiet = true };
     public Dictionary<string, FlatButton> ModeButtons { get; } = new(StringComparer.OrdinalIgnoreCase);
     public FlatButton IdentifyButton { get; } = new("Identify") { Width = 72 };
@@ -78,11 +83,20 @@ internal sealed class DeskCommandBar : Panel
         }, fore: () => Theme.InkMuted));
         workChoice.Controls.Add(WorkMonitor);
         night.Commands.Controls.Add(workChoice);
-        night.Commands.Controls.Add(Theme.Colors(new Label
+        for (int percent = 0; percent <= 5; percent++)
         {
-            Text = $"Work brightness: {NightSaver.WorkBrightnessPercent}% or lower",
-            AutoSize = true, Margin = new Padding(3, 8, 3, 3),
-        }, fore: () => Theme.InkMuted));
+            int chosen = percent;
+            NightBrightnessMenu.Items.Add(percent == 0 ? "0% · hardware minimum" : $"{percent}%", null,
+                (_, _) => NightBrightnessPicked?.Invoke(chosen));
+        }
+        NightBrightness.Click += (_, _) =>
+        {
+            for (int percent = 0; percent <= 5; percent++)
+                ((ToolStripMenuItem)NightBrightnessMenu.Items[percent]).Checked = NightBrightnessPercent == percent;
+            NightBrightnessMenu.Show(NightBrightness, new Point(0, NightBrightness.Height));
+        };
+        night.Commands.Controls.Add(NightBrightness);
+        NightBrightness.SetHelp(_tips, "Save a 0-5% hardware brightness cap for the selected work display. Applies next time Night saver starts. Zero is the hardware minimum, not zero light.");
         foreach (var section in new[] { modes, tools, night })
             foreach (Control control in section.Commands.Controls)
                 if (control is FlatButton button)
@@ -150,7 +164,7 @@ internal sealed class DeskCommandBar : Panel
         NightButton.Primary = active;
         NightButton.SetHelp(_tips, active
             ? "Close this night desk's blackouts, return the work display to its saved brightness and retry saved brightness recovery. Failed or disconnected restores stay pending; reconnect and press again. Separately blanked displays stay separate."
-            : $"Keep {(WorkMonitor.SelectedItem == null ? "your selected work display" : WorkMonitor.Text)} on. Request {NightSaver.WorkBrightnessPercent}% hardware brightness only if it is brighter; the panel's minimum light output varies. Change the work display under Desk actions. Cover the other displays in black, lowering brightness only where supported. Displays already blanked separately stay separate. Press again to restore this night desk. Does not put Windows to sleep.");
+            : $"Keep {(WorkMonitor.SelectedItem == null ? "your selected work display" : WorkMonitor.Text)} on. Request {NightBrightnessPercent}% hardware brightness only if it is brighter; 0% means the panel's hardware minimum, not black. Change the work display and its cap under Desk actions. Cover the other displays in black, lowering brightness only where supported. Displays already blanked separately stay separate. Press again to restore this night desk. Does not put Windows to sleep.");
         NightButton.Invalidate();
     }
 
@@ -173,7 +187,7 @@ internal sealed class DeskCommandBar : Panel
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _tips.Dispose();
+        if (disposing) { _tips.Dispose(); NightBrightnessMenu.Dispose(); }
         base.Dispose(disposing);
     }
 }

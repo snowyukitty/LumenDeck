@@ -62,7 +62,7 @@ internal partial class MainForm
         card.Highlight();
         _map.Refresh(monitor);
         string position = monitor.PositionLabel;
-        SetStatus($"Display {_cards.IndexOf(card) + 1} of {_cards.Count}: {monitor.DisplayName}" +
+        SetStatus($"Display {_cards.IndexOf(card) + 1} of {_cards.Count}: {monitor.ShownName}" +
             (string.IsNullOrWhiteSpace(position) ? "." : $" ({position})."));
     }
 
@@ -97,7 +97,7 @@ internal partial class MainForm
         _list.ScrollControlIntoView(target);
         _map.Refresh(destination.Monitor);
         string position = destination.Monitor.PositionLabel;
-        SetStatus($"Display {next + 1} of {cards.Length}: {destination.Monitor.DisplayName}" +
+        SetStatus($"Display {next + 1} of {cards.Length}: {destination.Monitor.ShownName}" +
             (string.IsNullOrWhiteSpace(position) ? "." : $" ({position})."));
     }
 }

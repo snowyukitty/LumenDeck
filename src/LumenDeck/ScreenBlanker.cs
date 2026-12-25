@@ -35,7 +35,16 @@ internal sealed class ScreenBlanker : IDisposable
     public bool IsBlanked(string key) =>
         !string.IsNullOrEmpty(key) && _sessions.ContainsKey(key);
 
-    public bool Blank(Monitor monitor, bool activate = true)
+    /// <summary>What a screen reader says on a dark cover, in the reader's language. Null keeps the English one.</summary>
+    internal Func<string, string> Cover { get; init; }
+
+    public bool Blank(Monitor monitor, bool activate = true) => Blank(monitor, activate, _worker.Trusted(monitor));
+
+    /// <summary>
+    /// <paramref name="back"/> is the brightness to give back later. It is only written down, never sent now.
+    /// Without one the screen is covered and its brightness is left alone.
+    /// </summary>
+    public bool Blank(Monitor monitor, bool activate, int? back)
     {
         if (monitor == null || string.IsNullOrEmpty(monitor.StableKey) ||
             monitor.Rect.Width <= 0 || monitor.Rect.Height <= 0)
@@ -44,16 +53,15 @@ internal sealed class ScreenBlanker : IDisposable
         if (IsBlanked(monitor.StableKey)) return true;
         if (_settings.ScreenBlankActiveFor(monitor.StableKey)) return false;
 
-        double? original = monitor.SupportsBrightness
-            ? Presets.RawToPercent(monitor, monitor.Brightness)
-            : null;
+        if (!monitor.SupportsBrightness) back = null;
+        double? original = back is int light ? Presets.RawToPercent(monitor, light) : null;
 
-        var overlay = new BlankOverlay(monitor.DisplayName, BoundsOf(monitor), activate);
+        var overlay = new BlankOverlay(monitor.ShownName, BoundsOf(monitor), activate, Cover?.Invoke(monitor.DisplayName));
         var session = new Session
         {
             Monitor = monitor,
             OriginalBrightnessPercent = original,
-            OriginalBrightnessRaw = monitor.SupportsBrightness ? monitor.Brightness : null,
+            OriginalBrightnessRaw = back,
             Overlay = overlay,
         };
 
@@ -86,7 +94,7 @@ internal sealed class ScreenBlanker : IDisposable
             return false;
         }
 
-        if (monitor.SupportsBrightness)
+        if (back.HasValue)
         {
             _worker.Set(monitor, DdcWorker.Feature.Brightness, monitor.BrightnessMin);
         }
@@ -196,12 +204,12 @@ internal sealed class ScreenBlanker : IDisposable
 
         public event Action RestoreRequested;
 
-        public BlankOverlay(string monitorName, Rectangle bounds, bool activate)
+        public BlankOverlay(string monitorName, Rectangle bounds, bool activate, string cover)
         {
             _activate = activate;
-            Text = $"{monitorName} — click or press a key to restore";
+            Text = cover ?? $"{monitorName} — click or press a key to restore";
             Name = "LumenDeckScreenBlank";
-            AccessibleName = $"Blanked {monitorName}; click or press a key to restore";
+            AccessibleName = cover ?? $"Blanked {monitorName}; click or press a key to restore";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             Bounds = bounds;

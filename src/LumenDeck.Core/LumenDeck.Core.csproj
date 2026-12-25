@@ -32,5 +32,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LumenDeck.AppTests" />
+    <InternalsVisibleTo Include="LumenDeck.DeskRehearsal" />
   </ItemGroup>
 </Project>

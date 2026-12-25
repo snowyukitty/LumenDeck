@@ -51,6 +51,7 @@ internal sealed class MonitorCard : Panel
     private bool _highlighted;
     private bool _extrasBuilt;
     private bool _featuresLoading;
+    internal bool FeaturesLoading => _featuresLoading;
     private Bitmap _surface;
     private (Size Size, int State, int Dpi, int Divider, Padding Padding, int ThemeRevision) _surfaceKey;
 
@@ -71,7 +72,8 @@ internal sealed class MonitorCard : Panel
                        Action<MonitorCard> onScreenBlankToggle,
                        Action<MonitorCard> onConfigureScreenBlankHotkey,
                        Action<MonitorCard> onFeaturesRequested, Action onConnectionHelp = null,
-                       Action<MonitorCard> onProfileRequested = null, Func<Monitor, bool> applyGamma = null)
+                       Action<MonitorCard> onProfileRequested = null, Func<Monitor, bool> applyGamma = null,
+                       Action<MonitorCard> onComfortRequested = null)
     {
         Monitor = m;
         _settings = settings;
@@ -116,7 +118,7 @@ internal sealed class MonitorCard : Panel
         _grid.SetColumnSpan(header, 2);
 
         // ---- the three everyday controls ---------------------------------
-        _displayContext = string.IsNullOrWhiteSpace(m.PositionLabel) ? m.DisplayName : $"{m.DisplayName} ({m.PositionLabel})";
+        _displayContext = string.IsNullOrWhiteSpace(m.PositionLabel) ? m.ShownName : $"{m.ShownName} ({m.PositionLabel})";
         _adjustmentNotice = new AdjustmentNotice(_displayContext, onConnectionHelp != null);
         _adjustmentNotice.ConnectionHelpRequested += () => onConnectionHelp?.Invoke();
         _grid.Controls.Add(_adjustmentNotice, 0, 1);
@@ -144,7 +146,7 @@ internal sealed class MonitorCard : Panel
             Margin = new Padding(2, 0, 0, 4), UseMnemonic = false,
         }, fore: () => Theme.InkMuted);
         _grid.Controls.Add(_reading, 1, row++);
-        _observationTimer.Tick += (_, _) => UpdateObservation();
+        _observationTimer.Tick += (_, _) => { if (Unseen()) _labelsStale = true; else UpdateObservation(); };
         _observationTimer.Start();
 
         _nits = Theme.Colors(new Label
@@ -156,18 +158,31 @@ internal sealed class MonitorCard : Panel
             BackColor = Color.Transparent,
         }, fore: () => Theme.InkFaint);
         _grid.Controls.Add(_nits, 1, row++);
+        var referenceLinks = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, Margin = new Padding(0, 0, 0, 8), BackColor = Color.Transparent };
         if (onProfileRequested != null)
         {
             var edit = Theme.Colors(new LinkLabel
             {
                 Text = "Edit brightness estimate…", AutoSize = true,
                 Name = "brightness-profile",
-                Margin = new Padding(0, 0, 0, 8), AccessibleName = $"{_displayContext}: Edit brightness estimate profile",
+                Margin = new Padding(0, 0, 16, 0), AccessibleName = $"{_displayContext}: Edit brightness estimate profile",
             }, link: () => Theme.Info, activeLink: () => Theme.AmberLight, visitedLink: () => Theme.Info);
             edit.LinkClicked += (_, _) => onProfileRequested(this);
-            _grid.Controls.Add(edit, 1, row++);
+            referenceLinks.Controls.Add(edit);
         }
 
+        if (onComfortRequested != null)
+        {
+            var comfort = Theme.Colors(new LinkLabel { Text = "Comfort settings…", AutoSize = true,
+                Name = "comfort-settings", Margin = new Padding(0),
+                AccessibleName = $"{_displayContext}: Remember or restore comfortable settings" },
+                link: () => Theme.Info, activeLink: () => Theme.AmberLight, visitedLink: () => Theme.Info);
+            comfort.LinkClicked += (_, _) => onComfortRequested(this);
+            referenceLinks.Controls.Add(comfort);
+        }
+        if (referenceLinks.Controls.Count > 0) _grid.Controls.Add(referenceLinks, 1, row++);
+        else referenceLinks.Dispose();
         _contrast = MakeSlider(m.SupportsContrast, m.ContrastMin, m.ContrastMax, m.Contrast);
         _contrast.Neutral = true;
         _contrast.Name = "contrast";
@@ -298,7 +313,7 @@ internal sealed class MonitorCard : Panel
                 ApplyBrightness(Presets.BrightnessFor(Monitor, target.Nits));
                 ApplyWarmth(target.Kelvin);
                 _onChanged(this, false);
-                _report($"{Monitor.DisplayName}: {name} - estimated {target.Nits}-nit target and {target.Kelvin}K tint requested. Check any card warnings.");
+                _report($"{Monitor.ShownName}: {name} - estimated {target.Nits}-nit target and {target.Kelvin}K tint requested. Check any card warnings.");
             };
             _presetButtons[name] = b;
             presets.Controls.Add(b);
@@ -313,11 +328,11 @@ internal sealed class MonitorCard : Panel
             if (RestoreCustom())
             {
                 _onChanged(this, false);
-                _report($"{Monitor.DisplayName}: your own settings requested. Check any card warnings.");
+                _report($"{Monitor.ShownName}: your own settings requested. Check any card warnings.");
             }
             else
             {
-                _report($"{Monitor.DisplayName} has no saved settings of its own yet - " +
+                _report($"{Monitor.ShownName} has no saved settings of its own yet - " +
                         "move a slider and they are remembered.");
             }
         };
@@ -383,7 +398,7 @@ internal sealed class MonitorCard : Panel
 
         host.Controls.Add(Theme.Colors(new Label
         {
-            Text = m.DisplayName,
+            Text = m.ShownName,
             UseMnemonic = false,
             Font = Theme.H1,
             AutoSize = true,
@@ -478,25 +493,53 @@ internal sealed class MonitorCard : Panel
     /// </summary>
     public event Action<MonitorCard> BrightnessRequested;
 
-    internal string BrightnessStatus { get { UpdateObservation(); return _reading.Text; } }
+    internal string BrightnessStatus
+    {
+        get
+        {
+            if (!Monitor.SupportsBrightness) return "No brightness interface detected. Warmth remains available via GPU gamma.";
+            var state = _worker.Observe(Monitor, DdcWorker.Feature.Brightness);
+            string observed = state.LastObserved is int raw ? $"{Presets.RawToPercent(Monitor, raw):0}%" : "unknown";
+            string requested = $"{Presets.RawToPercent(Monitor, state.Requested):0}%";
+            return state.Kind switch
+            {
+                DdcWorker.ObservationKind.Pending => $"Requested {requested} · waiting for readback · last observed {observed}",
+                DdcWorker.ObservationKind.Confirmed => $"Read back {observed} · reported by display, not measured light",
+                DdcWorker.ObservationKind.Unconfirmed => $"Requested {requested} · unconfirmed · last observed {observed}",
+                DdcWorker.ObservationKind.Failed => $"Request {requested} failed or differed · last observed {observed}",
+                _ => $"Last observed {observed} · exact entry: click value or F2",
+            };
+        }
+    }
     internal string ContrastStatus
     {
         get
         {
-            UpdateObservation();
             if (!Monitor.SupportsContrast) return "No contrast interface detected.";
-            return _worker.Observe(Monitor, DdcWorker.Feature.Contrast).Kind is DdcWorker.ObservationKind.Observed or DdcWorker.ObservationKind.Confirmed
-                ? "" : _contrastReading.Text;
+            var state = _worker.Observe(Monitor, DdcWorker.Feature.Contrast);
+            return state.Kind is DdcWorker.ObservationKind.Observed or DdcWorker.ObservationKind.Confirmed ? "" : ContrastSentence(state);
         }
     }
+    private static string ContrastSentence(DdcWorker.Observation contrast) =>
+        $"Contrast requested {contrast.Requested} · {contrast.Kind.ToString().ToLowerInvariant()} · last observed {contrast.LastObserved?.ToString() ?? "unknown"} hardware units";
     internal string EstimateText => _nits.Text;
     internal string WarningText => _adjustmentNotice.Message;
+    internal string WarningCodes => _adjustmentNotice.Codes;
     internal void DismissWarning() => _adjustmentNotice.Dismiss();
+    internal void AskingAgain(AdjustmentControl control) => _adjustmentNotice.Resolve(control);
     internal void OpenExtraControls()
     {
         if (Monitor.FeaturesLoaded) ToggleExtras();
         else if (!_featuresLoading) _onFeaturesRequested(this);
     }
+
+    private static int _asks;
+    /// <summary>
+    /// Which request each control follows. Every wish gets a new number, so a newer one is recognised even when its
+    /// value is the same. Zero: nothing was asked since this scan. Blackouts and their restores are not wishes.
+    /// </summary>
+    internal int BrightnessAsk { get; private set; }
+    internal int WarmthAsk { get; private set; }
 
     /// <summary>Both presentations use the same manual-edit and recovery path.</summary>
     internal void RequestManualAdjustment(AdjustmentControl control, int value)
@@ -519,8 +562,8 @@ internal sealed class MonitorCard : Panel
         if (_presetButtons.TryGetValue(name, out var preset)) preset.PerformClick();
         else if (name == Presets.CustomName)
         {
-            if (RestoreCustom()) { _onChanged(this, false); _report($"{Monitor.DisplayName}: your own settings requested. Check any card warnings."); }
-            else _report($"{Monitor.DisplayName}: move a slider first to save your Custom settings.");
+            if (RestoreCustom()) { _onChanged(this, false); _report($"{Monitor.ShownName}: your own settings requested. Check any card warnings."); }
+            else _report($"{Monitor.ShownName}: move a slider first to save your Custom settings.");
         }
     }
 
@@ -528,6 +571,7 @@ internal sealed class MonitorCard : Panel
     {
         if (_suppress || !Monitor.SupportsBrightness) return;
         _worker.Set(Monitor, DdcWorker.Feature.Brightness, _brightness.Value);
+        BrightnessAsk = ++_asks;
         BrightnessRequested?.Invoke(this);
         RefreshLabels();
         ManualEdit();
@@ -582,15 +626,17 @@ internal sealed class MonitorCard : Panel
             if (!accepted) Monitor.Kelvin = previous;
             _warmth.SetValueSilently(WarmthFromKelvin(Monitor.Kelvin));
         }
-        if (!accepted)
+        if (accepted) WarmthAsk = ++_asks;
+        else
         {
             ShowWarmthFailure();
-            _report($"{Monitor.DisplayName}: the graphics driver refused the colour change.");
+            _report($"{Monitor.ShownName}: the graphics driver refused the colour change.");
         }
         return accepted;
     }
 
-    public void ApplyBrightness(int raw)
+    /// <param name="wish">False for a request that carries on an earlier one: no newer wish, and no hand on the screen.</param>
+    public void ApplyBrightness(int raw, bool wish = true)
     {
         if (!Monitor.SupportsBrightness || _settings.ScreenBlankActiveFor(Monitor.StableKey)) return;
         int v = Math.Clamp(raw, _brightness.Minimum, _brightness.Maximum);
@@ -598,7 +644,11 @@ internal sealed class MonitorCard : Panel
         _brightness.SetValueSilently(v);
         _suppress = false;
         _worker.Set(Monitor, DdcWorker.Feature.Brightness, v);
-        BrightnessRequested?.Invoke(this);
+        if (wish)
+        {
+            BrightnessAsk = ++_asks;
+            BrightnessRequested?.Invoke(this);
+        }
         RefreshLabels();
     }
 
@@ -665,8 +715,18 @@ internal sealed class MonitorCard : Panel
 
     public void ShowWarmthFailure() => _adjustmentNotice.RecordFailure(AdjustmentControl.Warmth);
 
+    /// <summary>
+    /// True while another window stands in for this one. Laying out sentences
+    /// nobody can see cost more than half of every frame of a drag, so they wait.
+    /// </summary>
+    internal Func<bool> Unseen = () => false;
+    private bool _labelsStale;
+    internal void CatchUp() { if (_labelsStale && !IsDisposed) RefreshLabels(); }
+
     private void RefreshLabels()
     {
+        _labelsStale = Unseen();
+        if (_labelsStale) return;
         UpdateObservation();
         if (Monitor.SupportsBrightness)
         {
@@ -690,25 +750,11 @@ internal sealed class MonitorCard : Panel
         {
             var contrast = _worker.Observe(Monitor, DdcWorker.Feature.Contrast);
             _contrastReading.Visible = contrast.Kind != DdcWorker.ObservationKind.Observed;
-            _contrastReading.Text = $"Contrast requested {contrast.Requested} · {contrast.Kind.ToString().ToLowerInvariant()} · last observed {contrast.LastObserved?.ToString() ?? "unknown"} hardware units";
+            _contrastReading.Text = ContrastSentence(contrast);
             _contrastReading.AccessibleName = $"{_displayContext}: {_contrastReading.Text}";
         }
-        if (!Monitor.SupportsBrightness)
-        {
-            _reading.Text = "No brightness interface detected. Warmth remains available via GPU gamma.";
-            return;
-        }
-        var state = _worker.Observe(Monitor, DdcWorker.Feature.Brightness);
-        string observed = state.LastObserved is int raw ? $"{Presets.RawToPercent(Monitor, raw):0}%" : "unknown";
-        string requested = $"{Presets.RawToPercent(Monitor, state.Requested):0}%";
-        _reading.Text = state.Kind switch
-        {
-            DdcWorker.ObservationKind.Pending => $"Requested {requested} · waiting for readback · last observed {observed}",
-            DdcWorker.ObservationKind.Confirmed => $"Read back {observed} · reported by display, not measured light",
-            DdcWorker.ObservationKind.Unconfirmed => $"Requested {requested} · unconfirmed · last observed {observed}",
-            DdcWorker.ObservationKind.Failed => $"Request {requested} failed or differed · last observed {observed}",
-            _ => $"Last observed {observed} · exact entry: click value or F2",
-        };
+        _reading.Text = BrightnessStatus;
+        if (!Monitor.SupportsBrightness) return;
         _reading.AccessibleName = $"{_displayContext}: {_reading.Text}";
     }
 
