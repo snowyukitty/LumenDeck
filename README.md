@@ -6,6 +6,10 @@ A native Windows remote for the monitors on your desk: brightness and contrast
 where supported, a per-display warmth tint, and presets you can make your own.
 From one window, or one command.
 
+**[See LumenDeck at lumen-deck.pages.dev](https://lumen-deck.pages.dev/)**, in English, Japanese
+and Traditional Chinese: the 1.0.0 window you can download today, and a room to play with
+that shows the next version, which is not in this repository yet.
+
 <p align="center">
   <a href="docs/assets/material-smoke.png"><img src="docs/assets/promotion/readme-1600x1000.png" alt="LumenDeck: Set the light. Keep your rhythm. Editorial poster beside the complete Smoke interface, with sample displays, brightness, contrast, warmth and Night saver." width="1000"></a>
 </p>
