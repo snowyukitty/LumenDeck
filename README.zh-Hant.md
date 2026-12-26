@@ -38,7 +38,7 @@ LumenDeck 是免費的 Windows 小程式，給桌上不只一台螢幕的人。�
 
 ## 下載和詳細說明
 
-[下載 2.0.0（ZIP）](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip) · 64 位元 Windows 10、11 · [MIT 授權](LICENSE)
+[下載 2.0.0（ZIP）](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip) · 64 位元 Windows 10、11 · 程式碼採用 [MIT 授權](LICENSE)，圖畫和名字是 [Snowy 的作品](ARTWORK.md)
 
 解壓縮之後打開 `LumenDeck.exe` 就好。已經在用 1.x 的話，先從時鐘旁的圖示選 **Exit** 結束舊版，
 設定都會留著。

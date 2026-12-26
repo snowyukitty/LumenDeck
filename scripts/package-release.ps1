@@ -15,6 +15,8 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item -LiteralPath $Gui -Destination (Join-Path $stage 'LumenDeck.exe')
 Copy-Item -LiteralPath $Cli -Destination (Join-Path $stage 'lumendeck-cli.exe')
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
+# The drawings and the name have terms of their own, so they travel too.
+[IO.File]::AppendAllText((Join-Path $stage 'LICENSE.txt'), "`r`n`r`n---- The artwork and the name ----`r`n`r`n" + [IO.File]::ReadAllText((Join-Path $repo 'ARTWORK.md')))
 # The app embeds three open fonts. Their licence asks to travel with them.
 foreach ($notice in Get-ChildItem -LiteralPath (Join-Path $repo 'src\LumenDeck.Material\fonts') -Filter '*-OFL.txt' | Sort-Object Name) {
     $text = "`r`n`r`n---- Embedded font: $($notice.BaseName -replace '-OFL$') ----`r`n`r`n" + [IO.File]::ReadAllText($notice.FullName)

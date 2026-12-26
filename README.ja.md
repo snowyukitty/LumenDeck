@@ -40,7 +40,7 @@ LumenDeck は、モニターが何台も並ぶ机のための、無料の Window
 
 ## 入手と、くわしい説明
 
-[2.0.0 をダウンロード（ZIP）](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip) · 64 ビット版 Windows 10 / 11 · [MIT ライセンス](LICENSE)
+[2.0.0 をダウンロード（ZIP）](https://github.com/snowyukitty/LumenDeck/releases/download/v2.0.0/LumenDeck-2.0.0-win-x64.zip) · 64 ビット版 Windows 10 / 11 · コードは [MIT ライセンス](LICENSE)、絵と名前は [Snowy の作品](ARTWORK.md)
 
 ZIP を展開して `LumenDeck.exe` を開くだけです。1.x をお使いなら、先に時計の近くのアイコンから
 **Exit** で終了してください。設定はそのまま残ります。

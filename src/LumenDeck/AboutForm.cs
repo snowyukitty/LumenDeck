@@ -19,7 +19,7 @@ internal class AboutForm : ReferenceForm
         new("Connection help and support", "Choose Connection help for offline checks when a display or control is missing. View support report opens a preview you can review before copying it into a bug report. Opening these references does not adjust a display."),
         new("Portable package", "The ZIP includes QUICKSTART.txt and LICENSE.txt beside LumenDeck.exe. Settings are stored separately in your Windows application-data folder. Use Exit from the notification-area menu before replacing app files."),
         new("Made by Snowy", "LumenDeck, its moths and its cat are original work by Snowy: https://github.com/snowyukitty"),
-        new("MIT licence", "Copyright © 2026 Snowy (snowyukitty). LumenDeck is distributed under the MIT licence. The full terms are in LICENSE.txt, beside LumenDeck.exe."),
+        new("MIT licence", "Copyright © 2026 Snowy (snowyukitty). The code is under the MIT licence; the drawings, the icon and the name are Snowy's own. The full terms are in LICENSE.txt, beside LumenDeck.exe."),
     ])
     {
         var writeClipboard = copy ?? Clipboard.SetText;

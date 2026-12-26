@@ -24,7 +24,7 @@ Smart App Control turned on will not open them.
 [Night](docs/assets/desk-night.png) · [Night saver](docs/assets/desk-saver.png)
 
 [![build](https://github.com/snowyukitty/LumenDeck/actions/workflows/build.yml/badge.svg)](https://github.com/snowyukitty/LumenDeck/actions/workflows/build.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![code licence: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#install)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](#build-from-source)
 
@@ -654,6 +654,7 @@ alternative, Monitorian alternative, Windows 10, Windows 11.</sub>
 
 ## Licence and credits
 
-MIT. See [LICENSE](LICENSE). LumenDeck, its moths and its cat are made by
+The code is open source under the [MIT licence](LICENSE). The drawings, the icon and the name
+are not; [ARTWORK.md](ARTWORK.md) says what you may do with them. LumenDeck, its moths and its cat are made by
 [Snowy](https://github.com/snowyukitty). [CREDITS.md](CREDITS.md) lists the fonts and
 other work it builds on, and has a credit line you can copy.

@@ -1,6 +1,8 @@
 # Contributing
 
-Thanks for looking. The most useful contributions are small and concrete.
+Thanks for looking. Issues and pull requests are very welcome, small ones too.
+The most useful ones are small and concrete. Code you send comes under the
+[MIT licence](LICENSE); for drawings, and for what the artwork may be used for, see [ARTWORK.md](ARTWORK.md).
 
 ## The single most useful thing: a panel profile
 

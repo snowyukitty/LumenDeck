@@ -6,14 +6,13 @@ original work, made with a great deal of care.
 
 If you use LumenDeck in something of yours, this line says it all. Please copy it:
 
-> LumenDeck by Snowy, https://github.com/snowyukitty/LumenDeck, MIT licence
+> LumenDeck by Snowy, https://github.com/snowyukitty/LumenDeck
 
-## A friendly request to forks
+## If you make your own version
 
-You are welcome to build on this. If you publish your own version, please give it its
-own name and its own icon, so that people know whose it is and where to ask for help.
-This is a request, not a condition: the [MIT licence](LICENSE) is the only licence
-of this project, and it covers the drawings as well as the code.
+You are welcome to build on the code, which is under the [MIT licence](LICENSE). The moths,
+the cat, the other drawings, the icon and the name stay Snowy's: a version you publish needs
+its own. [ARTWORK.md](ARTWORK.md) says what you may do without asking.
 
 ## Work by other people
 
