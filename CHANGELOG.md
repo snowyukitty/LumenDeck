@@ -4,6 +4,12 @@ Notable changes, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- A new icon: a wide screen and a tall one sharing one pair of sunglasses.
+
 ## [2.0.0] - 2026-12-26
 
 The first public download since 1.0.0. It also contains everything listed under 1.4.1 to
